@@ -83,6 +83,7 @@
         <button class="btn sec" onclick="escribirCodigo()">⌨️ Escribir</button>
       </div>
       <button class="btn sec" onclick="sinCodigo()">🏷️ Equipo sin código (asignar ID)</button>
+      <button class="btn" style="background:#6a4c93" onclick="identificarObjeto()">🔍 Identificar objeto o cable (foto)</button>
       <input type="file" id="foto" accept="image/*" capture="environment" class="oculto" onchange="leerFoto(this)">
       <small class="ayuda">Si la cámara en vivo no abre, usa “Foto del código”: toma la foto de cerca y bien enfocada.</small>
     </div>
@@ -113,7 +114,7 @@
         <button type="button" class="btn sec oculto" id="f-quitar" onclick="quitarFoto()">Quitar foto</button>
         <input type="file" id="f-camfoto" accept="image/*" capture="environment" class="oculto" onchange="tomarFoto(this)">
       </div>
-      <button type="button" class="btn" style="background:#6a4c93" onclick="document.getElementById('f-etiqueta').click()">🔍 Leer etiqueta / identificar objeto (foto)</button>
+      <button type="button" class="btn" style="background:#6a4c93" onclick="document.getElementById('f-etiqueta').click()">🔍 Leer etiqueta o identificar con foto</button>
       <input type="file" id="f-etiqueta" accept="image/*" capture="environment" class="oculto" onchange="leerEtiqueta(this)">
       <div id="f-ia" class="oculto" style="margin-top:8px"></div>
       <label>Código de barras escaneado</label>
@@ -554,6 +555,11 @@ function aplicarAnalisis(r) {
     '</div>';
 }
 
+function identificarObjeto() {
+  sinCodigo();
+  $('form-titulo').innerHTML = 'Identificar objeto · toma la foto del cable, accesorio o etiqueta';
+  $('f-etiqueta').click();
+}
 function copiarSerie() { if ($('f-esserie').checked) $('f-serie').value = $('f-codigo').value; }
 
 function datosFormulario() {
