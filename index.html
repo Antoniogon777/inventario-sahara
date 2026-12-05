@@ -114,7 +114,7 @@
         <button type="button" class="btn sec oculto" id="f-quitar" onclick="quitarFoto()">Quitar foto</button>
         <input type="file" id="f-camfoto" accept="image/*" capture="environment" class="oculto" onchange="tomarFoto(this)">
       </div>
-      <button type="button" class="btn" style="background:#6a4c93" onclick="document.getElementById('f-etiqueta').click()">🔍 Leer etiqueta o identificar con foto</button>
+      <button type="button" class="btn" id="f-btn-etiqueta" style="background:#6a4c93" onclick="document.getElementById('f-etiqueta').click()">🔍 Leer etiqueta o identificar con foto</button>
       <input type="file" id="f-etiqueta" accept="image/*" capture="environment" class="oculto" onchange="leerEtiqueta(this)">
       <div id="f-ia" class="oculto" style="margin-top:8px"></div>
       <label>Código de barras escaneado</label>
@@ -478,7 +478,8 @@ function abrirFormulario(d) {
   $('f-valor').value = d.valor === '' || d.valor == null ? '' : d.valor;
   $('f-obs').value = d.obs || '';
   $('f-cantidad').value = d.cantidad || 1;
-  $('f-ia').classList.add('oculto'); $('f-ia').innerHTML = '';
+  $('f-ia').classList.add('oculto'); $('f-ia').innerHTML = ''; ladosLeidos = 0;
+  $('f-btn-etiqueta').textContent = '🔍 Leer etiqueta o identificar con foto';
   ['f-categoria', 'f-tipo', 'f-marca', 'f-modelo', 'f-serie', 'f-red', 'f-specs', 'f-obs'].forEach(function (i) { $(i).style.background = ''; });
   quitarFoto();
   if (d.fotoUrl) { $('f-fotoestado').innerHTML = 'Ya tiene foto · <a class="verfoto" target="_blank" href="' + esc(d.fotoUrl) + '">Ver</a> (tomar otra la reemplaza)'; $('f-fotoestado').classList.remove('oculto'); }
@@ -538,6 +539,7 @@ function leerEtiqueta(inp) {
   img.onerror = function () { alert('No se pudo leer la foto, intenta de nuevo.'); };
   img.src = url;
 }
+var ladosLeidos = 0;
 function aplicarAnalisis(r) {
   var puestos = [];
   function poner(id, v, nombre) {
@@ -545,14 +547,23 @@ function aplicarAnalisis(r) {
     var el = $(id); if (el.value && el.value.trim()) return; // no reemplaza lo que ya escribiste
     el.value = v; el.style.background = '#fff8d6'; puestos.push(nombre);
   }
+  function sumar(id, v, nombre) { // especificaciones y descripción: agrega lo nuevo de cada lado
+    v = String(v || '').trim(); if (!v) return;
+    var el = $(id), actual = el.value.trim();
+    if (actual && actual.toLowerCase().indexOf(v.toLowerCase()) !== -1) return;
+    el.value = actual ? actual + ' · ' + v : v; el.style.background = '#fff8d6'; puestos.push(nombre);
+  }
+  ladosLeidos++;
   if (r.categoria && !$('f-categoria').value) {
     $('f-categoria').value = r.categoria;
     if ($('f-categoria').value) { $('f-categoria').style.background = '#fff8d6'; puestos.push('categoría'); filtrarTipos(); }
   }
   poner('f-tipo', r.tipo, 'tipo'); poner('f-marca', r.marca, 'marca'); poner('f-modelo', r.modelo, 'modelo');
-  poner('f-serie', r.serie, 'serie'); poner('f-red', r.red, 'MAC'); poner('f-specs', r.specs, 'especificaciones'); poner('f-obs', r.obs, 'descripción');
+  poner('f-serie', r.serie, 'serie'); poner('f-red', r.red, 'MAC'); sumar('f-specs', r.specs, 'especificaciones'); sumar('f-obs', r.obs, 'descripción');
+  $('f-btn-etiqueta').textContent = '➕ Agregar otro lado u otra etiqueta (foto ' + (ladosLeidos + 1) + ')';
   $('f-ia').innerHTML = '<div class="aviso ' + (puestos.length ? 'ok' : 'warn') + '">' +
-    (puestos.length ? '✔ Llené: <b>' + esc(puestos.join(', ')) + '</b> (en amarillo). Revisa antes de guardar.' : 'No encontré datos claros. Toma la foto más cerca, con buena luz y sin reflejo.') +
+    (ladosLeidos > 1 ? '<b>Foto ' + ladosLeidos + ':</b> ' : '') +
+    (puestos.length ? '✔ Llené: <b>' + esc(puestos.join(', ')) + '</b> (en amarillo). Revisa antes de guardar.' : (ladosLeidos > 1 ? 'Esta foto no agregó datos nuevos.' : 'No encontré datos claros. Toma la foto más cerca, con buena luz y sin reflejo.')) +
     '<br><small>Fuente: ' + esc(r.fuente) + (r.confianza ? ' · confianza ' + esc(r.confianza) : '') + (r.segundos ? ' · ' + r.segundos + ' s' : '') + '</small>' +
     (r.aviso ? '<br><small>' + esc(r.aviso) + '</small>' : '') +
     (r.texto ? '<details style="margin-top:6px"><summary style="font-size:13px">Ver texto leído</summary><pre style="white-space:pre-wrap;font-size:12px">' + esc(r.texto) + '</pre></details>' : '') +
