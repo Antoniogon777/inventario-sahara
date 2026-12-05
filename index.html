@@ -517,7 +517,7 @@ function leerEtiqueta(inp) {
   if (!f) return;
   var url = URL.createObjectURL(f), img = new Image();
   img.onload = function () {
-    var dataUrl = redimensionar(img, 1600, 0.85), mini = redimensionar(img, 220, 0.7);
+    var dataUrl = redimensionar(img, 1600, 0.85), mini = redimensionar(img, 220, 0.7), analisis = redimensionar(img, 1024, 0.8);
     URL.revokeObjectURL(url);
     if (!fotoActual) {
       fotoActual = { foto: dataUrl, miniatura: mini };
@@ -526,10 +526,14 @@ function leerEtiqueta(inp) {
       $('f-fotoestado').textContent = 'Se guardará esta foto con el equipo (puedes tomar otra)'; $('f-fotoestado').classList.remove('oculto');
     }
     $('f-ia').classList.remove('oculto');
-    $('f-ia').innerHTML = '<div class="aviso info">⏳ Analizando la foto…</div>';
-    google.script.run.withSuccessHandler(aplicarAnalisis).withFailureHandler(function (e) {
-      $('f-ia').innerHTML = '<div class="aviso err">No se pudo analizar: ' + esc(e.message || e) + '</div>';
-    }).analizarFoto(dataUrl);
+    var t0 = Date.now();
+    $('f-ia').innerHTML = '<div class="aviso info">⏳ Analizando la foto… <b id="f-ia-seg">0</b> s<br><small>Mientras tanto puedes ir llenando el área y la cantidad.</small></div>';
+    var reloj = setInterval(function () { var e = $('f-ia-seg'); if (e) e.textContent = Math.round((Date.now() - t0) / 1000); else clearInterval(reloj); }, 1000);
+    google.script.run.withSuccessHandler(function (r) { clearInterval(reloj); r.segundos = Math.round((Date.now() - t0) / 1000); aplicarAnalisis(r); })
+      .withFailureHandler(function (e) {
+        clearInterval(reloj);
+        $('f-ia').innerHTML = '<div class="aviso err">No se pudo analizar: ' + esc(e.message || e) + '</div>';
+      }).analizarFoto(analisis);
   };
   img.onerror = function () { alert('No se pudo leer la foto, intenta de nuevo.'); };
   img.src = url;
@@ -549,7 +553,7 @@ function aplicarAnalisis(r) {
   poner('f-serie', r.serie, 'serie'); poner('f-red', r.red, 'MAC'); poner('f-specs', r.specs, 'especificaciones'); poner('f-obs', r.obs, 'descripción');
   $('f-ia').innerHTML = '<div class="aviso ' + (puestos.length ? 'ok' : 'warn') + '">' +
     (puestos.length ? '✔ Llené: <b>' + esc(puestos.join(', ')) + '</b> (en amarillo). Revisa antes de guardar.' : 'No encontré datos claros. Toma la foto más cerca, con buena luz y sin reflejo.') +
-    '<br><small>Fuente: ' + esc(r.fuente) + (r.confianza ? ' · confianza ' + esc(r.confianza) : '') + '</small>' +
+    '<br><small>Fuente: ' + esc(r.fuente) + (r.confianza ? ' · confianza ' + esc(r.confianza) : '') + (r.segundos ? ' · ' + r.segundos + ' s' : '') + '</small>' +
     (r.aviso ? '<br><small>' + esc(r.aviso) + '</small>' : '') +
     (r.texto ? '<details style="margin-top:6px"><summary style="font-size:13px">Ver texto leído</summary><pre style="white-space:pre-wrap;font-size:12px">' + esc(r.texto) + '</pre></details>' : '') +
     '</div>';
