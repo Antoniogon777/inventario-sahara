@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Inventario Sahara</title>
+<meta name="theme-color" content="#1f3b57">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  :root { --azul:#1f3b57; --azul2:#2f6ea5; --verde:#2e7d32; --rojo:#c62828; --ambar:#b26a00; --gris:#f2f4f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,Roboto,Arial,sans-serif; background:var(--gris); color:#1b1b1b; font-size:16px; }
+  header { background:var(--azul); color:#fff; padding:12px 14px; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:18px; }
+  header .sub { font-size:13px; opacity:.85; margin-top:2px; }
+  nav { display:flex; background:#fff; border-bottom:1px solid #ddd; position:sticky; top:56px; z-index:4; }
+  nav button { flex:1; border:0; background:none; padding:12px 4px; font-size:15px; color:#555; border-bottom:3px solid transparent; }
+  nav button.activo { color:var(--azul); border-bottom-color:var(--azul2); font-weight:600; }
+  main { padding:12px; max-width:560px; margin:0 auto; }
+  .tarjeta { background:#fff; border-radius:12px; padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .btn { display:block; width:100%; border:0; border-radius:10px; padding:14px; font-size:16px; font-weight:600; margin-top:8px; color:#fff; background:var(--azul2); }
+  .btn.sec { background:#e8eef5; color:var(--azul); }
+  .btn.verde { background:var(--verde); }
+  .btn.rojo { background:var(--rojo); }
+  .fila2 { display:flex; gap:8px; } .fila2 > * { flex:1; }
+  #lector { width:100%; border-radius:10px; overflow:hidden; background:#000; }
+  #lector video { width:100% !important; }
+  label { display:block; font-size:13px; color:#555; margin:10px 0 3px; font-weight:600; }
+  input, select, textarea { width:100%; padding:11px; font-size:16px; border:1px solid #ccc; border-radius:8px; background:#fff; }
+  textarea { min-height:60px; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:14px; }
+  .check input { width:auto; }
+  .aviso { padding:12px; border-radius:10px; margin-bottom:10px; font-size:15px; }
+  .aviso.ok { background:#e6f4ea; color:#1e4620; }
+  .aviso.info { background:#e8f0fe; color:#1a3d7c; }
+  .aviso.warn { background:#fff4e5; color:#663c00; }
+  .aviso.err { background:#fdecea; color:#611a15; }
+  .idgrande { font-size:28px; font-weight:800; letter-spacing:1px; color:var(--azul); text-align:center; margin:6px 0; }
+  .ficha div { padding:3px 0; font-size:15px; } .ficha b { color:#444; }
+  .res { border-left:4px solid var(--azul2); }
+  .res .t { font-weight:700; } .res .s { font-size:14px; color:#555; margin-top:2px; }
+  .kpi { display:flex; gap:8px; } .kpi div { flex:1; background:#fff; border-radius:10px; padding:10px; text-align:center; }
+  .kpi b { display:block; font-size:24px; color:var(--azul); }
+  .oculto { display:none !important; }
+  .cargando { opacity:.5; pointer-events:none; }
+  small.ayuda { color:#777; font-size:12px; }
+  .foto-caja { border:2px dashed #b8c4d3; border-radius:12px; padding:10px; text-align:center; margin-top:6px; }
+  .foto-caja img { max-width:100%; max-height:260px; border-radius:8px; display:block; margin:0 auto 8px; }
+  a.verfoto { display:inline-block; margin-top:6px; color:var(--azul2); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Inventario de equipos – Sahara</h1>
+  <div class="sub" id="contador">Cargando…</div>
+</header>
+<nav>
+  <button id="tab-escanear" class="activo" onclick="verTab('escanear')">Escanear</button>
+  <button id="tab-buscar" onclick="verTab('buscar')">Buscar</button>
+  <button id="tab-ajustes" onclick="verTab('ajustes')">Ajustes</button>
+</nav>
+
+<main>
+  <!-- ===== CONFIGURACIÓN DE CONEXIÓN ===== -->
+  <div class="tarjeta oculto" id="panel-config">
+    <b>🔐 Conectar con el inventario</b>
+    <p style="font-size:14px;color:#555">Abre el enlace de configuración que te dio el sistema, o pega aquí los datos.</p>
+    <label>URL del servidor (termina en /exec)</label>
+    <input id="cfg-url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+    <label>Clave de acceso</label>
+    <input id="cfg-token" type="password" autocomplete="off">
+    <button class="btn verde" onclick="guardarConexion()">Conectar</button>
+  </div>
+  <!-- ===== ESCANEAR ===== -->
+  <section id="v-escanear">
+    <div id="mensaje"></div>
+
+    <div class="tarjeta" id="panel-lector">
+      <div id="lector"></div>
+      <button class="btn" id="btn-camara" onclick="alternarCamara()">📷 Iniciar cámara</button>
+      <div class="fila2">
+        <button class="btn sec" onclick="document.getElementById('foto').click()">🖼️ Foto del código</button>
+        <button class="btn sec" onclick="escribirCodigo()">⌨️ Escribir</button>
+      </div>
+      <button class="btn sec" onclick="sinCodigo()">🏷️ Equipo sin código (asignar ID)</button>
+      <input type="file" id="foto" accept="image/*" capture="environment" class="oculto" onchange="leerFoto(this)">
+      <small class="ayuda">Si la cámara en vivo no abre, usa “Foto del código”: toma la foto de cerca y bien enfocada.</small>
+    </div>
+
+    <!-- Equipo ya registrado -->
+    <div class="tarjeta oculto" id="panel-existe">
+      <div class="aviso info">Este equipo <b>ya está registrado</b>.</div>
+      <div class="idgrande" id="ex-id"></div>
+      <div class="ficha" id="ex-ficha"></div>
+      <label>Área donde lo encontraste</label>
+      <select id="ex-area"></select>
+      <label>Estado actual</label>
+      <select id="ex-estado"></select>
+      <button class="btn verde" onclick="verificarExistente()">✔ Marcar como verificado</button>
+      <button class="btn sec" onclick="editarExistente()">✏️ Editar datos</button>
+      <button class="btn sec" onclick="volverAEscanear()">↩ Escanear otro</button>
+    </div>
+
+    <!-- Formulario -->
+    <div class="tarjeta oculto" id="panel-form">
+      <div class="aviso info" id="form-titulo">Nuevo equipo</div>
+      <input type="hidden" id="f-fila">
+      <label>Foto del equipo</label>
+      <div class="foto-caja">
+        <img id="f-preview" class="oculto" alt="Foto del equipo">
+        <div id="f-fotoestado" class="oculto" style="font-size:14px;color:#555;margin-bottom:6px"></div>
+        <button type="button" class="btn" style="margin-top:0" onclick="document.getElementById('f-camfoto').click()">📸 <span id="f-fotobtn">Tomar foto del equipo</span></button>
+        <button type="button" class="btn sec oculto" id="f-quitar" onclick="quitarFoto()">Quitar foto</button>
+        <input type="file" id="f-camfoto" accept="image/*" capture="environment" class="oculto" onchange="tomarFoto(this)">
+      </div>
+      <button type="button" class="btn" style="background:#6a4c93" onclick="document.getElementById('f-etiqueta').click()">🔍 Leer etiqueta / identificar objeto (foto)</button>
+      <input type="file" id="f-etiqueta" accept="image/*" capture="environment" class="oculto" onchange="leerEtiqueta(this)">
+      <div id="f-ia" class="oculto" style="margin-top:8px"></div>
+      <label>Código de barras escaneado</label>
+      <input id="f-codigo" autocomplete="off">
+      <div class="check"><input type="checkbox" id="f-esserie" onchange="copiarSerie()"><span>El código escaneado es el N° de serie</span></div>
+      <label>N° de serie</label>
+      <input id="f-serie" autocomplete="off">
+      <label>Categoría *</label>
+      <select id="f-categoria" onchange="filtrarTipos()"></select>
+      <label>Tipo de dispositivo *</label>
+      <input id="f-tipo" list="dl-tipos" autocomplete="off">
+      <datalist id="dl-tipos"></datalist>
+      <div class="fila2">
+        <div><label>Marca</label><input id="f-marca" list="dl-marcas" autocomplete="off"><datalist id="dl-marcas"></datalist></div>
+        <div><label>Modelo</label><input id="f-modelo" autocomplete="off"></div>
+      </div>
+      <label>Especificaciones</label>
+      <input id="f-specs" placeholder="Ej.: i5 10ma, 8 GB RAM, SSD 256 GB" autocomplete="off">
+      <div class="fila2">
+        <div><label>Área / Ubicación *</label><select id="f-area"></select></div>
+        <div><label>Estado *</label><select id="f-estado"></select></div>
+      </div>
+      <label>Cantidad (cables o accesorios iguales)</label>
+      <input id="f-cantidad" type="number" min="1" inputmode="numeric" value="1">
+      <label>Responsable / Usuario</label>
+      <input id="f-responsable" autocomplete="off">
+      <div class="fila2">
+        <div><label>IP / MAC</label><input id="f-red" autocomplete="off"></div>
+        <div><label>Valor estimado (L)</label><input id="f-valor" inputmode="decimal"></div>
+      </div>
+      <label>Observaciones</label>
+      <textarea id="f-obs"></textarea>
+      <button class="btn verde" id="btn-guardar" onclick="guardar()">💾 Guardar</button>
+      <button class="btn sec" onclick="volverAEscanear()">Cancelar</button>
+    </div>
+  </section>
+
+  <!-- ===== BUSCAR ===== -->
+  <section id="v-buscar" class="oculto">
+    <div class="tarjeta">
+      <input id="q" placeholder="ID, serie, marca, modelo, área, responsable…" onkeydown="if(event.key==='Enter')buscar()">
+      <button class="btn" onclick="buscar()">🔎 Buscar</button>
+    </div>
+    <div id="resultados"></div>
+  </section>
+
+  <!-- ===== AJUSTES ===== -->
+  <section id="v-ajustes" class="oculto">
+    <div class="kpi" style="margin-bottom:12px"><div><b id="k-total">–</b>registrados</div><div><b id="k-hoy">–</b>verificados hoy</div></div>
+    <div class="tarjeta">
+      <label>Tu nombre (queda en “Registrado por”)</label>
+      <input id="a-nombre" onchange="guardarAjustes()">
+      <div class="check"><input type="checkbox" id="a-continuo" checked onchange="guardarAjustes()"><span>Volver a la cámara automáticamente después de guardar</span></div>
+      <div class="check"><input type="checkbox" id="a-recordar" checked onchange="guardarAjustes()"><span>Recordar área y responsable (útil al inventariar oficina por oficina)</span></div>
+      <button class="btn sec" onclick="cargarListas()">🔄 Actualizar listas y contadores</button>
+    </div>
+    <div class="tarjeta">
+      <b>🏷️ Etiquetas Zebra</b>
+      <label>¿De cuáles equipos?</label>
+      <select id="z-filtro"></select>
+      <label>Tamaño de etiqueta</label>
+      <select id="z-tamano"><option value="2x1">2" x 1" (5 x 2.5 cm) – detallada compacta</option><option value="3x2">3" x 2" (7.6 x 5 cm) – detallada completa</option></select>
+      <button class="btn" onclick="etiquetas()">Generar archivo .zpl</button>
+      <div id="z-res" style="margin-top:8px"></div>
+      <small class="ayuda">Crea el archivo en tu Drive. Descárgalo y envíalo a la Zebra con la app Zebra Printer Setup Utility (Files → Send to Printer).</small>
+    </div>
+    <div class="tarjeta">
+      <b>🔐 Conexión</b>
+      <div id="cfg-estado" style="font-size:14px;margin:6px 0"></div>
+      <button class="btn sec" onclick="mostrarConfig()">Cambiar conexión</button>
+    </div>
+    <div class="tarjeta">
+      <b>🤖 Identificación con IA (opcional)</b>
+      <div id="ia-estado" style="font-size:14px;margin:6px 0">…</div>
+      <label>Clave de Gemini (gratis en aistudio.google.com → Get API key)</label>
+      <input id="ia-clave" type="password" autocomplete="off" placeholder="Pega aquí la clave">
+      <button class="btn sec" onclick="guardarIA()">Guardar clave</button>
+      <small class="ayuda">Sin clave, “Leer etiqueta” solo lee el texto (serie, modelo, MAC). Con clave, además identifica cables, cargadores y objetos sin etiqueta. La clave queda guardada en tu proyecto, no en el celular.</small>
+    </div>
+    <div class="tarjeta">
+      <b>📋 Hoja de control de entrada y salida</b>
+      <label>Área / Bodega</label>
+      <select id="c-area"></select>
+      <label>Filas en blanco para anotar movimientos</label>
+      <select id="c-filas"><option>15</option><option selected>25</option><option>40</option><option>60</option></select>
+      <button class="btn" onclick="hojaControl()">🖨️ Generar hoja para imprimir (PDF)</button>
+      <div id="c-res" style="margin-top:8px"></div>
+      <small class="ayuda">Página 1: equipos con su cantidad y columna de conteo físico. Página 2: tabla para anotar entradas y salidas a mano. Sin imágenes.</small>
+    </div>
+    <div class="tarjeta">
+      <b>📤 Finalizar: exportar y enviar</b>
+      <div class="check"><input type="checkbox" id="x-excel" checked><span>Excel (.xlsx)</span></div>
+      <div class="check"><input type="checkbox" id="x-pdf" checked><span>PDF (resumen + inventario)</span></div>
+      <div class="check"><input type="checkbox" id="x-control"><span>Hoja de control de bodega (PDF)</span></div>
+      <label>Enviar a (opcional, varios separados por coma)</label>
+      <input id="x-correo" type="email" inputmode="email" placeholder="gerencia@empresa.com" autocomplete="email">
+      <label>Mensaje (opcional)</label>
+      <textarea id="x-mensaje" placeholder="Buen día, adjunto el inventario…"></textarea>
+      <button class="btn verde" onclick="exportar(true)">✉️ Generar y enviar por correo</button>
+      <button class="btn" onclick="exportar(false)">⬇️ Solo generar archivos</button>
+      <div id="x-res" style="margin-top:8px"></div>
+      <small class="ayuda">Los archivos quedan guardados en la carpeta “Inventario Sahara - Reportes” de tu Drive.</small>
+    </div>
+    <div class="tarjeta">
+      <button class="btn sec" onclick="idsFaltantes()">Asignar ID a equipos escritos a mano en la hoja</button>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ---------- conexión con Google Apps Script (reemplaza google.script.run) ---------- */
+var API = { url: '', token: '' };
+(function () {
+  try { var c = JSON.parse(localStorage.getItem('invSaharaApi') || '{}'); API.url = c.url || ''; API.token = c.token || ''; } catch (e) {}
+  var h = location.hash.replace(/^#/, '');
+  if (h.indexOf('api=') !== -1) {
+    var p = {};
+    h.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    if (p.api && p.t) {
+      API.url = p.api; API.token = p.t;
+      try { localStorage.setItem('invSaharaApi', JSON.stringify(API)); } catch (e) {}
+    }
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
+})();
+function llamarApi(accion, args, ok, fail) {
+  if (!API.url || !API.token) { mostrarConfig(); if (fail) fail(new Error('Falta configurar la conexión.')); return; }
+  fetch(API.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: API.token, accion: accion, args: args }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (j.ok) { if (ok) ok(j.data); }
+      else { var e = new Error(j.error || 'Error del servidor'); if (fail) fail(e); else console.error(e); }
+    })
+    .catch(function (e) { var er = new Error('Sin conexión con el servidor (' + e.message + ')'); if (fail) fail(er); else console.error(er); });
+}
+window.google = { script: {} };
+Object.defineProperty(window.google.script, 'run', { get: function () {
+  var ok = null, fail = null, h;
+  h = new Proxy({}, { get: function (_, nombre) {
+    if (nombre === 'withSuccessHandler') return function (f) { ok = f; return h; };
+    if (nombre === 'withFailureHandler') return function (f) { fail = f; return h; };
+    return function () { llamarApi(nombre, Array.prototype.slice.call(arguments), ok, fail); };
+  } });
+  return h;
+} });
+function mostrarConfig() {
+  var p = document.getElementById('panel-config'); if (!p) return;
+  document.getElementById('cfg-url').value = API.url || '';
+  document.getElementById('cfg-token').value = API.token || '';
+  p.classList.remove('oculto');
+  if (typeof verTab === 'function') verTab('escanear');
+  window.scrollTo(0, 0);
+}
+function guardarConexion() {
+  API.url = document.getElementById('cfg-url').value.trim();
+  API.token = document.getElementById('cfg-token').value.trim();
+  try { localStorage.setItem('invSaharaApi', JSON.stringify(API)); } catch (e) {}
+  document.getElementById('panel-config').classList.add('oculto');
+  cargarListas();
+  google.script.run.withSuccessHandler(mostrarIA).estadoIA();
+  estadoConexion();
+}
+function estadoConexion() {
+  var el = document.getElementById('cfg-estado'); if (!el) return;
+  el.textContent = API.url ? '✔ Conectado a tu hoja de Google (…' + API.url.slice(-18) + ')' : 'Sin configurar';
+}
+</script>
+<script>
+/* ---------- carga de la librería de escaneo (con CDN de respaldo) ---------- */
+function cargarScript(urls, i) {
+  i = i || 0;
+  if (i >= urls.length) { mostrar('err', 'No se pudo cargar el lector de códigos. Revisa el internet; mientras tanto puedes escribir los códigos.'); return; }
+  var s = document.createElement('script');
+  s.src = urls[i];
+  s.onerror = function () { cargarScript(urls, i + 1); };
+  document.head.appendChild(s);
+}
+cargarScript([
+  'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+  'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'
+]);
+
+/* ---------- estado ---------- */
+var L = { categorias: [], tipos: [], areas: [], estados: [], marcas: [] };
+var lector = null, camaraActiva = false, procesando = false, actual = null, ultimoCodigo = '', ultimoMs = 0;
+var fotoActual = null; // {foto, miniatura}
+var A = { nombre: '', continuo: true, recordar: true, area: '', responsable: '' };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+try { var g = JSON.parse(localStorage.getItem('invSahara') || '{}'); for (var k in g) A[k] = g[k]; } catch (e) {}
+function guardarAjustes() {
+  A.nombre = $('a-nombre').value.trim();
+  A.continuo = $('a-continuo').checked;
+  A.recordar = $('a-recordar').checked;
+  try { localStorage.setItem('invSahara', JSON.stringify(A)); } catch (e) {}
+}
+
+function mostrar(tipo, html) { $('mensaje').innerHTML = html ? '<div class="aviso ' + tipo + '">' + html + '</div>' : ''; }
+function verTab(t) {
+  ['escanear', 'buscar', 'ajustes'].forEach(function (n) {
+    $('v-' + n).classList.toggle('oculto', n !== t);
+    $('tab-' + n).classList.toggle('activo', n === t);
+  });
+  if (t !== 'escanear') detenerCamara();
+}
+function panel(p) {
+  $('panel-lector').classList.toggle('oculto', p !== 'lector');
+  $('panel-existe').classList.toggle('oculto', p !== 'existe');
+  $('panel-form').classList.toggle('oculto', p !== 'form');
+  window.scrollTo(0, 0);
+}
+function llenarSelect(el, items, conVacio) {
+  el.innerHTML = (conVacio ? '<option value="">— Seleccionar —</option>' : '') +
+    items.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
+}
+function falla(e) { procesando = false; mostrar('err', 'Error: ' + esc(e && e.message ? e.message : e)); }
+
+/* ---------- listas ---------- */
+function cargarListas() {
+  google.script.run.withSuccessHandler(function (r) {
+    L = r;
+    llenarSelect($('f-categoria'), r.categorias.map(function (c) { return c.nombre; }), true);
+    llenarSelect($('f-area'), r.areas, true);
+    llenarSelect($('f-estado'), r.estados, false);
+    llenarSelect($('ex-area'), r.areas, true);
+    llenarSelect($('ex-estado'), r.estados, false);
+    $('z-filtro').innerHTML = '<option value="">Todos los equipos</option>' + r.areas.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') +
+      r.categorias.map(function (c) { return '<option value="SAH-' + esc(c.prefijo) + '">Categoría: ' + esc(c.nombre) + '</option>'; }).join('');
+    $('c-area').innerHTML = '<option value="">Todas las áreas</option>' + r.areas.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
+    $('dl-marcas').innerHTML = r.marcas.map(function (m) { return '<option value="' + esc(m) + '">'; }).join('');
+    filtrarTipos();
+    actualizarContador(r.total, r.verificadosHoy);
+  }).withFailureHandler(falla).obtenerListas();
+}
+function actualizarContador(total, hoy) {
+  $('contador').textContent = total + ' equipos registrados · ' + hoy + ' verificados hoy';
+  $('k-total').textContent = total; $('k-hoy').textContent = hoy;
+}
+function filtrarTipos() {
+  var cat = $('f-categoria').value;
+  var t = L.tipos.filter(function (x) { return !cat || x.categoria === cat; });
+  $('dl-tipos').innerHTML = t.map(function (x) { return '<option value="' + esc(x.tipo) + '">'; }).join('');
+}
+
+/* ---------- cámara ---------- */
+function crearLector() {
+  if (lector) return lector;
+  if (typeof Html5Qrcode === 'undefined') { mostrar('warn', 'El lector aún está cargando, intenta en unos segundos.'); return null; }
+  var F = Html5QrcodeSupportedFormats;
+  lector = new Html5Qrcode('lector', {
+    verbose: false,
+    formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE, F.DATA_MATRIX, F.PDF_417],
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+  });
+  return lector;
+}
+function alternarCamara() { camaraActiva ? detenerCamara() : iniciarCamara(); }
+function iniciarCamara() {
+  if (!crearLector() || camaraActiva) return;
+  mostrar('', '');
+  lector.start({ facingMode: 'environment' },
+    { fps: 12, qrbox: function (w, h) { return { width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.45) }; } },
+    function (texto) { alDetectar(texto); },
+    function () {})
+    .then(function () { camaraActiva = true; $('btn-camara').textContent = '⏹ Detener cámara'; })
+    .catch(function (e) {
+      mostrar('warn', 'No se pudo abrir la cámara en vivo (' + esc(e) + ').<br>Usa <b>“Foto del código”</b>, funciona igual.');
+    });
+}
+function detenerCamara() {
+  if (lector && camaraActiva) {
+    lector.stop().catch(function () {});
+  }
+  camaraActiva = false; $('btn-camara').textContent = '📷 Iniciar cámara';
+}
+function leerFoto(inp) {
+  var f = inp.files && inp.files[0]; inp.value = '';
+  if (!f || !crearLector()) return;
+  detenerCamara();
+  mostrar('info', 'Leyendo foto…');
+  setTimeout(function () {
+    lector.scanFile(f, false)
+      .then(function (t) { alDetectar(t); })
+      .catch(function () { mostrar('warn', 'No se reconoció ningún código en la foto. Acércate más, con buena luz, o escríbelo.'); });
+  }, 150);
+}
+function escribirCodigo() {
+  var c = prompt('Escribe el código, N° de serie o ID:');
+  if (c && c.trim()) alDetectar(c.trim());
+}
+
+/* ---------- flujo ---------- */
+function alDetectar(codigo) {
+  codigo = String(codigo).trim();
+  var ahora = Date.now();
+  if (procesando || (codigo === ultimoCodigo && ahora - ultimoMs < 3000)) return;
+  ultimoCodigo = codigo; ultimoMs = ahora; procesando = true;
+  try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
+  detenerCamara();
+  mostrar('info', 'Código: <b>' + esc(codigo) + '</b> — buscando…');
+  google.script.run.withSuccessHandler(function (r) {
+    procesando = false;
+    if (r) mostrarExistente(r, codigo);
+    else { mostrar('', ''); abrirFormulario({ codigo: codigo }); }
+  }).withFailureHandler(falla).buscarCodigo(codigo);
+}
+function sinCodigo() {
+  detenerCamara(); mostrar('', '');
+  abrirFormulario({ codigo: '' });
+}
+function mostrarExistente(r, codigo) {
+  actual = r;
+  mostrar('', '');
+  $('ex-id').textContent = r.id || '(sin ID)';
+  $('ex-ficha').innerHTML =
+    '<div><b>Equipo:</b> ' + esc([r.tipo, r.marca, r.modelo].filter(Boolean).join(' · ')) + '</div>' +
+    '<div><b>Serie:</b> ' + esc(r.serie || '—') + ' &nbsp; <b>Código:</b> ' + esc(r.codigo || '—') + '</div>' +
+    '<div><b>Área:</b> ' + esc(r.area || '—') + ' &nbsp; <b>Responsable:</b> ' + esc(r.responsable || '—') + '</div>' +
+    '<div><b>Estado:</b> ' + esc(r.estado || '—') + '</div>' +
+    '<div><b>Última verificación:</b> ' + esc(r.ultimaVerificacion || '—') + '</div>' +
+    (r.obs ? '<div><b>Obs.:</b> ' + esc(r.obs) + '</div>' : '') +
+    (r.fotoUrl ? '<div><a class="verfoto" target="_blank" href="' + esc(r.fotoUrl) + '">📷 Ver foto</a></div>' : '<div style="color:#999">Sin foto · usa “Editar datos” para agregarla</div>');
+  $('ex-area').value = (A.recordar && A.area) ? A.area : r.area;
+  $('ex-estado').value = r.estado || 'Bueno';
+  panel('existe');
+}
+function verificarExistente() {
+  if (!actual) return;
+  var area = $('ex-area').value, estado = $('ex-estado').value;
+  $('panel-existe').classList.add('cargando');
+  google.script.run.withSuccessHandler(function (r) {
+    $('panel-existe').classList.remove('cargando');
+    if (A.recordar && area) { A.area = area; guardarAjustes(); }
+    mostrar('ok', '✔ <b>' + esc(r.id) + '</b> verificado en ' + esc(r.area));
+    contarHoy();
+    volverAEscanear(true);
+  }).withFailureHandler(function (e) { $('panel-existe').classList.remove('cargando'); falla(e); })
+    .marcarVerificado(actual.fila, area, estado);
+}
+function editarExistente() { abrirFormulario(actual); }
+
+function abrirFormulario(d) {
+  var edit = !!d.fila;
+  $('form-titulo').innerHTML = edit ? 'Editando <b>' + esc(d.id) + '</b>' : (d.codigo ? 'Equipo nuevo · código <b>' + esc(d.codigo) + '</b>' : 'Equipo nuevo <b>sin código</b> · se le asignará un ID para etiquetar');
+  $('f-fila').value = d.fila || '';
+  $('f-codigo').value = d.codigo || '';
+  $('f-serie').value = d.serie || '';
+  $('f-esserie').checked = false;
+  $('f-categoria').value = d.categoria || '';
+  filtrarTipos();
+  $('f-tipo').value = d.tipo || '';
+  $('f-marca').value = d.marca || '';
+  $('f-modelo').value = d.modelo || '';
+  $('f-specs').value = d.specs || '';
+  $('f-area').value = d.area || (A.recordar ? A.area : '') || '';
+  $('f-responsable').value = d.responsable || (!edit && A.recordar ? A.responsable : '') || '';
+  $('f-estado').value = d.estado || 'Bueno';
+  $('f-red').value = d.red || '';
+  $('f-valor').value = d.valor === '' || d.valor == null ? '' : d.valor;
+  $('f-obs').value = d.obs || '';
+  $('f-cantidad').value = d.cantidad || 1;
+  $('f-ia').classList.add('oculto'); $('f-ia').innerHTML = '';
+  ['f-categoria', 'f-tipo', 'f-marca', 'f-modelo', 'f-serie', 'f-red', 'f-specs', 'f-obs'].forEach(function (i) { $(i).style.background = ''; });
+  quitarFoto();
+  if (d.fotoUrl) { $('f-fotoestado').innerHTML = 'Ya tiene foto · <a class="verfoto" target="_blank" href="' + esc(d.fotoUrl) + '">Ver</a> (tomar otra la reemplaza)'; $('f-fotoestado').classList.remove('oculto'); }
+  panel('form');
+}
+/* ---------- foto del equipo ---------- */
+function redimensionar(img, max, calidad) {
+  var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+  var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', calidad);
+}
+function tomarFoto(inp) {
+  var f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  var url = URL.createObjectURL(f), img = new Image();
+  img.onload = function () {
+    fotoActual = { foto: redimensionar(img, 1600, 0.82), miniatura: redimensionar(img, 220, 0.7) };
+    URL.revokeObjectURL(url);
+    $('f-preview').src = fotoActual.foto; $('f-preview').classList.remove('oculto');
+    $('f-fotobtn').textContent = 'Tomar otra foto'; $('f-quitar').classList.remove('oculto');
+    $('f-fotoestado').textContent = 'Foto lista ✔ — se guardará con este equipo'; $('f-fotoestado').classList.remove('oculto');
+  };
+  img.onerror = function () { alert('No se pudo leer la foto, intenta de nuevo.'); };
+  img.src = url;
+}
+function quitarFoto() {
+  fotoActual = null;
+  $('f-preview').classList.add('oculto'); $('f-preview').removeAttribute('src');
+  $('f-fotobtn').textContent = 'Tomar foto del equipo'; $('f-quitar').classList.add('oculto');
+  $('f-fotoestado').classList.add('oculto'); $('f-fotoestado').textContent = '';
+}
+
+function leerEtiqueta(inp) {
+  var f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  var url = URL.createObjectURL(f), img = new Image();
+  img.onload = function () {
+    var dataUrl = redimensionar(img, 1600, 0.85), mini = redimensionar(img, 220, 0.7);
+    URL.revokeObjectURL(url);
+    if (!fotoActual) {
+      fotoActual = { foto: dataUrl, miniatura: mini };
+      $('f-preview').src = dataUrl; $('f-preview').classList.remove('oculto');
+      $('f-fotobtn').textContent = 'Tomar otra foto'; $('f-quitar').classList.remove('oculto');
+      $('f-fotoestado').textContent = 'Se guardará esta foto con el equipo (puedes tomar otra)'; $('f-fotoestado').classList.remove('oculto');
+    }
+    $('f-ia').classList.remove('oculto');
+    $('f-ia').innerHTML = '<div class="aviso info">⏳ Analizando la foto…</div>';
+    google.script.run.withSuccessHandler(aplicarAnalisis).withFailureHandler(function (e) {
+      $('f-ia').innerHTML = '<div class="aviso err">No se pudo analizar: ' + esc(e.message || e) + '</div>';
+    }).analizarFoto(dataUrl);
+  };
+  img.onerror = function () { alert('No se pudo leer la foto, intenta de nuevo.'); };
+  img.src = url;
+}
+function aplicarAnalisis(r) {
+  var puestos = [];
+  function poner(id, v, nombre) {
+    v = String(v || '').trim(); if (!v) return;
+    var el = $(id); if (el.value && el.value.trim()) return; // no reemplaza lo que ya escribiste
+    el.value = v; el.style.background = '#fff8d6'; puestos.push(nombre);
+  }
+  if (r.categoria && !$('f-categoria').value) {
+    $('f-categoria').value = r.categoria;
+    if ($('f-categoria').value) { $('f-categoria').style.background = '#fff8d6'; puestos.push('categoría'); filtrarTipos(); }
+  }
+  poner('f-tipo', r.tipo, 'tipo'); poner('f-marca', r.marca, 'marca'); poner('f-modelo', r.modelo, 'modelo');
+  poner('f-serie', r.serie, 'serie'); poner('f-red', r.red, 'MAC'); poner('f-specs', r.specs, 'especificaciones'); poner('f-obs', r.obs, 'descripción');
+  $('f-ia').innerHTML = '<div class="aviso ' + (puestos.length ? 'ok' : 'warn') + '">' +
+    (puestos.length ? '✔ Llené: <b>' + esc(puestos.join(', ')) + '</b> (en amarillo). Revisa antes de guardar.' : 'No encontré datos claros. Toma la foto más cerca, con buena luz y sin reflejo.') +
+    '<br><small>Fuente: ' + esc(r.fuente) + (r.confianza ? ' · confianza ' + esc(r.confianza) : '') + '</small>' +
+    (r.aviso ? '<br><small>' + esc(r.aviso) + '</small>' : '') +
+    (r.texto ? '<details style="margin-top:6px"><summary style="font-size:13px">Ver texto leído</summary><pre style="white-space:pre-wrap;font-size:12px">' + esc(r.texto) + '</pre></details>' : '') +
+    '</div>';
+}
+
+function copiarSerie() { if ($('f-esserie').checked) $('f-serie').value = $('f-codigo').value; }
+
+function datosFormulario() {
+  return {
+    fila: $('f-fila').value, codigo: $('f-codigo').value.trim(), serie: $('f-serie').value.trim(),
+    categoria: $('f-categoria').value, tipo: $('f-tipo').value.trim(), marca: $('f-marca').value.trim(),
+    modelo: $('f-modelo').value.trim(), specs: $('f-specs').value.trim(), area: $('f-area').value,
+    responsable: $('f-responsable').value.trim(), estado: $('f-estado').value, red: $('f-red').value.trim(),
+    cantidad: $('f-cantidad').value, valor: $('f-valor').value.trim(), obs: $('f-obs').value.trim(), registradoPor: A.nombre,
+    foto: fotoActual ? fotoActual.foto : '', miniatura: fotoActual ? fotoActual.miniatura : ''
+  };
+}
+function guardar(forzar) {
+  var d = datosFormulario();
+  if (!d.categoria || !d.tipo || !d.area) { alert('Completa Categoría, Tipo y Área.'); return; }
+  if (forzar) d.forzar = true;
+  $('panel-form').classList.add('cargando');
+  if (d.foto) $('btn-guardar').textContent = '⏳ Subiendo foto…';
+  google.script.run.withSuccessHandler(function (r) {
+    $('panel-form').classList.remove('cargando'); $('btn-guardar').textContent = '💾 Guardar';
+    if (r.duplicado) {
+      if (confirm('Ese código o serie ya existe como ' + r.registro.id + ' (' + [r.registro.tipo, r.registro.marca, r.registro.modelo].filter(Boolean).join(' ') +
+        ', ' + r.registro.area + ').\n\nAceptar = registrarlo igual como equipo distinto\nCancelar = ver el existente')) guardar(true);
+      else mostrarExistente(r.registro);
+      return;
+    }
+    if (A.recordar) { A.area = d.area; A.responsable = d.responsable; guardarAjustes(); }
+    var reg = r.registro;
+    quitarFoto();
+    mostrar('ok', (r.actualizado ? '✔ Actualizado' : '✔ Guardado') +
+      '<div class="idgrande">' + esc(reg.id) + '</div>' +
+      (!reg.codigo ? '<div style="text-align:center">Anota este ID en la etiqueta del equipo.</div>' : '') +
+      (reg.fotoUrl ? '<div style="text-align:center">📷 Foto guardada</div>' : ''));
+    if (r.nuevo) {
+      L.total++; if (reg.marca && L.marcas.indexOf(reg.marca) === -1) { L.marcas.push(reg.marca); $('dl-marcas').innerHTML += '<option value="' + esc(reg.marca) + '">'; }
+    }
+    contarHoy();
+    volverAEscanear(true);
+  }).withFailureHandler(function (e) { $('panel-form').classList.remove('cargando'); $('btn-guardar').textContent = '💾 Guardar'; falla(e); })
+    .guardarDispositivo(d);
+}
+function contarHoy() {
+  google.script.run.withSuccessHandler(function (r) { L.total = r.total; actualizarContador(r.total, r.verificadosHoy); }).obtenerListas();
+}
+function volverAEscanear(conservarMensaje) {
+  actual = null; procesando = false;
+  if (!conservarMensaje) mostrar('', '');
+  panel('lector');
+  if (A.continuo && conservarMensaje) setTimeout(iniciarCamara, 400);
+}
+
+function mostrarIA(s) { $('ia-estado').innerHTML = s.activa ? '✔ IA activa (clave ' + esc(s.pista) + ')' : 'IA no configurada · se usa lectura de texto'; }
+function guardarIA() {
+  google.script.run.withSuccessHandler(function (s) { $('ia-clave').value = ''; mostrarIA(s); }).withFailureHandler(falla).guardarClaveIA($('ia-clave').value);
+}
+
+/* ---------- utilidades ---------- */
+function etiquetas() {
+  $('z-res').textContent = 'Generando…';
+  google.script.run.withSuccessHandler(function (r) {
+    $('z-res').innerHTML = r.ok ? '✔ ' + r.cantidad + ' etiqueta(s). <a class="verfoto" target="_blank" href="' + esc(r.descarga) + '">⬇️ Descargar .zpl</a> · <a class="verfoto" target="_blank" href="' + esc(r.url) + '">Ver en Drive</a>' : esc(r.mensaje);
+  }).withFailureHandler(function (e) { $('z-res').textContent = 'Error: ' + (e.message || e); }).generarZpl($('z-filtro').value, $('z-tamano').value);
+}
+function hojaControl() {
+  $('c-res').textContent = '⏳ Generando…';
+  google.script.run.withSuccessHandler(function (a) {
+    $('c-res').innerHTML = '✔ ' + esc(a.nombre) + '<br><a class="verfoto" target="_blank" href="' + esc(a.descarga) + '">⬇️ Descargar</a> · <a class="verfoto" target="_blank" href="' + esc(a.url) + '">Abrir para imprimir</a>';
+  }).withFailureHandler(function (e) { $('c-res').textContent = 'Error: ' + (e.message || e); }).generarHojaControl($('c-area').value, $('c-filas').value);
+}
+function idsFaltantes() {
+  google.script.run.withSuccessHandler(function (m) { alert(m); contarHoy(); }).withFailureHandler(falla).asignarIdsFaltantes();
+}
+
+function exportar(conCorreo) {
+  var op = { excel: $('x-excel').checked, pdf: $('x-pdf').checked, control: $('x-control').checked, areaControl: $('c-area').value, correo: conCorreo ? $('x-correo').value.trim() : '', mensaje: $('x-mensaje').value.trim() };
+  if (!op.excel && !op.pdf && !op.control) { alert('Elige al menos un archivo.'); return; }
+  if (conCorreo && !op.correo) { alert('Escribe el correo de destino.'); $('x-correo').focus(); return; }
+  try { A.correo = $('x-correo').value.trim(); localStorage.setItem('invSahara', JSON.stringify(A)); } catch (e) {}
+  $('x-res').innerHTML = '⏳ Generando' + (conCorreo ? ' y enviando' : '') + '… (puede tardar unos segundos)';
+  google.script.run.withSuccessHandler(function (r) {
+    $('x-res').innerHTML = '<div class="aviso ok">✔ Listo' + (r.enviadoA ? '. Enviado a <b>' + esc(r.enviadoA) + '</b>' : '') + '</div>' +
+      r.archivos.map(function (a) {
+        return '<div style="margin:6px 0">' + esc(a.nombre) + '<br><a class="verfoto" target="_blank" href="' + esc(a.descarga) + '">⬇️ Descargar</a> · <a class="verfoto" target="_blank" href="' + esc(a.url) + '">Ver en Drive</a></div>';
+      }).join('');
+  }).withFailureHandler(function (e) { $('x-res').innerHTML = '<div class="aviso err">Error: ' + esc(e.message || e) + '</div>'; }).exportarInventario(op);
+}
+
+/* ---------- buscar ---------- */
+function buscar() {
+  var q = $('q').value.trim();
+  if (q.length < 2) return;
+  $('resultados').innerHTML = '<div class="tarjeta">Buscando…</div>';
+  google.script.run.withSuccessHandler(function (rs) {
+    if (!rs.length) { $('resultados').innerHTML = '<div class="tarjeta">Sin resultados.</div>'; return; }
+    window._rs = rs;
+    $('resultados').innerHTML = '<small class="ayuda">' + rs.length + ' resultado(s)' + (rs.length >= 40 ? ' (mostrando 40)' : '') + '</small>' +
+      rs.map(function (r, i) {
+        return '<div class="tarjeta res" onclick="abrirResultado(' + i + ')"><div class="t">' + esc(r.id) + ' · ' + esc(r.tipo) + '</div>' +
+          '<div class="s">' + esc([r.marca, r.modelo, r.serie].filter(Boolean).join(' · ')) + '</div>' +
+          '<div class="s">' + (r.fotoUrl ? '📷 ' : '') + '📍 ' + esc(r.area || '—') + ' · ' + esc(r.estado || '') + (r.responsable ? ' · 👤 ' + esc(r.responsable) : '') + '</div></div>';
+      }).join('');
+  }).withFailureHandler(function (e) { $('resultados').innerHTML = ''; alert(e.message || e); }).buscarTexto(q);
+}
+function abrirResultado(i) { verTab('escanear'); mostrarExistente(window._rs[i]); }
+
+/* ---------- inicio ---------- */
+$('a-nombre').value = A.nombre || '';
+$('a-continuo').checked = A.continuo !== false;
+$('a-recordar').checked = A.recordar !== false;
+$('x-correo').value = A.correo || '';
+estadoConexion();
+if (!API.url || !API.token) { mostrarConfig(); }
+else { google.script.run.withSuccessHandler(mostrarIA).estadoIA(); }
+if (API.url && API.token) cargarListas();
+</script>
+</body>
+</html>
