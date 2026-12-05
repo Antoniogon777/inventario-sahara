@@ -47,12 +47,16 @@
   .foto-caja { border:2px dashed #b8c4d3; border-radius:12px; padding:10px; text-align:center; margin-top:6px; }
   .foto-caja img { max-width:100%; max-height:260px; border-radius:8px; display:block; margin:0 auto 8px; }
   a.verfoto { display:inline-block; margin-top:6px; color:var(--azul2); font-weight:600; }
+  .mov { border-left:4px solid var(--azul2); background:#f7f9fc; border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  .mov .t { font-weight:700; } .mov .t small { font-weight:400; color:#666; } .mov .s { font-size:14px; color:#444; margin-top:2px; }
+  #estado-red { font-size:12px; opacity:.9; margin-top:2px; }
 </style>
 </head>
 <body>
 <header>
   <h1>📦 Inventario de equipos – Sahara</h1>
   <div class="sub" id="contador">Cargando…</div>
+  <div class="sub" id="estado-red"></div>
 </header>
 <nav>
   <button id="tab-escanear" class="activo" onclick="verTab('escanear')">Escanear</button>
@@ -97,9 +101,57 @@
       <select id="ex-area"></select>
       <label>Estado actual</label>
       <select id="ex-estado"></select>
-      <button class="btn verde" onclick="verificarExistente()">✔ Marcar como verificado</button>
-      <button class="btn sec" onclick="editarExistente()">✏️ Editar datos</button>
+      <button class="btn verde" onclick="verificarExistente()" data-rol="completo movimientos">✔ Marcar como verificado</button>
+      <div class="fila2">
+        <button class="btn" onclick="abrirMovimiento()" data-rol="completo movimientos">🔄 Entrada / salida</button>
+        <button class="btn sec" onclick="imprimirEtiqueta()">🖨️ Etiqueta</button>
+      </div>
+      <div class="fila2">
+        <button class="btn sec" onclick="abrirActa()" data-rol="completo movimientos">📄 Acta de entrega</button>
+        <button class="btn sec" onclick="verHistorial()">🕘 Historial</button>
+      </div>
+      <button class="btn sec" onclick="editarExistente()" data-rol="completo">✏️ Editar datos</button>
       <button class="btn sec" onclick="volverAEscanear()">↩ Escanear otro</button>
+    </div>
+
+    <!-- Entrada / salida -->
+    <div class="tarjeta oculto" id="panel-mov">
+      <div class="aviso info" id="mov-titulo"></div>
+      <label>Tipo de movimiento</label>
+      <select id="mov-tipo" onchange="ajustarMov()"></select>
+      <div id="mov-ayuda" style="font-size:13px;color:#555;margin-top:4px"></div>
+      <div id="mov-cant-caja"><label>Cantidad de unidades</label><input id="mov-cant" type="number" min="1" inputmode="numeric" value="1"></div>
+      <div id="mov-destino-caja"><label>Hacia (área / ubicación)</label><select id="mov-destino"></select></div>
+      <label>Motivo / detalle</label>
+      <input id="mov-motivo" placeholder="Ej.: asignado a caja nueva, garantía, préstamo a sucursal">
+      <div class="fila2">
+        <div><label>Entrega</label><input id="mov-entrega"></div>
+        <div><label>Recibe</label><input id="mov-recibe"></div>
+      </div>
+      <button class="btn verde" onclick="guardarMovimiento()">💾 Registrar movimiento</button>
+      <button class="btn sec" onclick="mostrarExistente(actual)">Cancelar</button>
+    </div>
+
+    <!-- Acta de entrega -->
+    <div class="tarjeta oculto" id="panel-acta">
+      <div class="aviso info"><b>Acta de entrega y responsabilidad</b><br><span id="acta-titulo"></span></div>
+      <label>Recibe (nombre completo) *</label><input id="acta-recibe">
+      <div class="fila2">
+        <div><label>Cargo</label><input id="acta-cargo"></div>
+        <div><label>N.° de identidad</label><input id="acta-identidad" inputmode="numeric"></div>
+      </div>
+      <label>Accesorios entregados</label><input id="acta-acc" placeholder="Ej.: cargador, mouse, maletín">
+      <label>Observaciones</label><textarea id="acta-obs"></textarea>
+      <button class="btn verde" onclick="generarActa()">📄 Generar acta (PDF)</button>
+      <div id="acta-res" style="margin-top:8px"></div>
+      <button class="btn sec" onclick="mostrarExistente(actual)">↩ Volver</button>
+    </div>
+
+    <!-- Historial -->
+    <div class="tarjeta oculto" id="panel-hist">
+      <div class="aviso info"><b>Historial</b><br><span id="hist-titulo"></span></div>
+      <div id="hist-lista"></div>
+      <button class="btn sec" onclick="mostrarExistente(actual)">↩ Volver</button>
     </div>
 
     <!-- Formulario -->
@@ -172,6 +224,31 @@
       <button class="btn sec" onclick="cargarListas()">🔄 Actualizar listas y contadores</button>
     </div>
     <div class="tarjeta">
+      <b>📶 Pendientes de subir</b>
+      <div id="pend-lista" style="margin-top:6px"></div>
+      <button class="btn sec" onclick="sincronizar(); setTimeout(pintarPendientes, 1500)">🔄 Subir ahora</button>
+      <small class="ayuda">Sin señal, lo que registras se guarda en el celular y se sube solo al volver el internet.</small>
+    </div>
+    <div class="tarjeta" data-rol="completo">
+      <b>🔎 Reporte de faltantes</b>
+      <label>El inventario empezó el</label>
+      <input id="f-desde" type="date">
+      <button class="btn" onclick="verFaltantes()">Ver equipos no encontrados</button>
+      <div id="falt-res" style="margin-top:8px"></div>
+      <small class="ayuda">Lista los equipos que no se han verificado (escaneado o marcado) desde esa fecha.</small>
+    </div>
+    <div class="tarjeta" data-principal>
+      <b>👥 Usuarios con acceso</b>
+      <div id="usr-lista" style="margin-top:6px"></div>
+      <label>Nombre de la persona</label>
+      <input id="usr-nombre" placeholder="Ej.: María (Administración)">
+      <label>Permiso</label>
+      <select id="usr-rol"><option value="movimientos">Entradas, salidas y registro de equipos nuevos</option><option value="consulta">Solo consultar</option><option value="completo">Completo (igual que tú, sin usuarios)</option></select>
+      <button class="btn" onclick="crearUsuarioUI()">➕ Crear acceso</button>
+      <div id="usr-enlace" style="margin-top:8px"></div>
+      <small class="ayuda">Cada persona recibe su propio enlace. Lo que registre queda con su nombre en el historial. Puedes quitar el acceso cuando quieras.</small>
+    </div>
+    <div class="tarjeta" data-rol="completo movimientos">
       <b>🏷️ Etiquetas Zebra</b>
       <label>¿De cuáles equipos?</label>
       <select id="z-filtro"></select>
@@ -183,10 +260,11 @@
     </div>
     <div class="tarjeta">
       <b>🔐 Conexión</b>
+      <div id="rol-usuario" style="font-size:14px;margin-top:6px;font-weight:600"></div>
       <div id="cfg-estado" style="font-size:14px;margin:6px 0"></div>
       <button class="btn sec" onclick="mostrarConfig()">Cambiar conexión</button>
     </div>
-    <div class="tarjeta">
+    <div class="tarjeta" data-principal>
       <b>🤖 Identificación con IA (opcional)</b>
       <div id="ia-estado" style="font-size:14px;margin:6px 0">…</div>
       <label>Clave de Gemini (gratis en aistudio.google.com → Get API key)</label>
@@ -194,7 +272,7 @@
       <button class="btn sec" onclick="guardarIA()">Guardar clave</button>
       <small class="ayuda">Sin clave, “Leer etiqueta” solo lee el texto (serie, modelo, MAC). Con clave, además identifica cables, cargadores y objetos sin etiqueta. La clave queda guardada en tu proyecto, no en el celular.</small>
     </div>
-    <div class="tarjeta">
+    <div class="tarjeta" data-rol="completo movimientos">
       <b>📋 Hoja de control de entrada y salida</b>
       <label>Área / Bodega</label>
       <select id="c-area"></select>
@@ -204,11 +282,12 @@
       <div id="c-res" style="margin-top:8px"></div>
       <small class="ayuda">Página 1: equipos con su cantidad y columna de conteo físico. Página 2: tabla para anotar entradas y salidas a mano. Sin imágenes.</small>
     </div>
-    <div class="tarjeta">
+    <div class="tarjeta" data-rol="completo">
       <b>📤 Finalizar: exportar y enviar</b>
       <div class="check"><input type="checkbox" id="x-excel" checked><span>Excel (.xlsx)</span></div>
       <div class="check"><input type="checkbox" id="x-pdf" checked><span>PDF (resumen + inventario)</span></div>
       <div class="check"><input type="checkbox" id="x-control"><span>Hoja de control de bodega (PDF)</span></div>
+      <div class="check"><input type="checkbox" id="x-faltantes"><span>Reporte de faltantes (usa la fecha de inicio de arriba)</span></div>
       <label>Enviar a (opcional, varios separados por coma)</label>
       <input id="x-correo" type="email" inputmode="email" placeholder="gerencia@empresa.com" autocomplete="email">
       <label>Mensaje (opcional)</label>
@@ -218,7 +297,7 @@
       <div id="x-res" style="margin-top:8px"></div>
       <small class="ayuda">Los archivos quedan guardados en la carpeta “Inventario Sahara - Reportes” de tu Drive.</small>
     </div>
-    <div class="tarjeta">
+    <div class="tarjeta" data-rol="completo">
       <button class="btn sec" onclick="idsFaltantes()">Asignar ID a equipos escritos a mano en la hoja</button>
     </div>
   </section>
@@ -240,16 +319,118 @@ var API = { url: '', token: '' };
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
   }
 })();
+/* ---------- trabajo sin señal: cola local y sincronización ---------- */
+var SIN_SENAL_OK = ['guardarDispositivo', 'marcarVerificado', 'registrarMovimiento'];
+function leerLS(k, def) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } }
+function guardarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function leerCola() { return leerLS('invSaharaCola', []); }
+function guardarCola(c) {
+  if (guardarLS('invSaharaCola', c)) return true;
+  // sin espacio: se quitan las fotos grandes de lo pendiente (se conserva la miniatura)
+  c.forEach(function (q) { if (q.args && q.args[0] && q.args[0].foto) { q.args[0].foto = q.args[0].miniatura || ''; q.sinFotoGrande = true; } });
+  return guardarLS('invSaharaCola', c);
+}
+function leerConf() { return leerLS('invSaharaConflictos', []); }
+function guardarConf(c) { guardarLS('invSaharaConflictos', c); }
+function indiceLocal() { return leerLS('invSaharaIndice', []); }
+function norm(s) { return String(s || '').trim().toUpperCase(); }
+
+function resumenCola(accion, args) {
+  var a = args[0] || {};
+  if (accion === 'guardarDispositivo') return (a.fila ? 'Edición ' : 'Nuevo: ') + [a.tipo, a.marca, a.modelo].filter(Boolean).join(' ') + (a.codigo ? ' (' + a.codigo + ')' : '') + ' · ' + (a.area || '');
+  if (accion === 'marcarVerificado') { var r = buscarEnIndice('#' + args[0]); return 'Verificado: ' + (r ? r.id : 'fila ' + args[0]); }
+  if (accion === 'registrarMovimiento') { var e = buscarEnIndice('#' + a.fila); return a.tipo + ': ' + (e ? e.id : 'fila ' + a.fila); }
+  return accion;
+}
+function buscarEnIndice(c) {
+  var idx = indiceLocal();
+  if (String(c).charAt(0) === '#') { var f = Number(String(c).slice(1)); return idx.filter(function (r) { return r.fila === f; })[0] || null; }
+  var n = norm(c);
+  return idx.filter(function (r) { return norm(r.id) === n || norm(r.codigo) === n || norm(r.serie) === n; })[0] || null;
+}
+function respuestaSinSenal(accion, args) {
+  var a = args[0] || {};
+  if (accion === 'guardarDispositivo') {
+    var reg = { id: a.fila ? ((buscarEnIndice('#' + a.fila) || {}).id || '') : '⏳ pendiente', codigo: a.codigo, serie: a.serie, categoria: a.categoria,
+      tipo: a.tipo, marca: a.marca, modelo: a.modelo, area: a.area, responsable: a.responsable, estado: a.estado, cantidad: Number(a.cantidad) || 1, fotoUrl: '' };
+    return { ok: true, offline: true, nuevo: !a.fila, actualizado: !!a.fila, registro: reg };
+  }
+  if (accion === 'marcarVerificado') { var r = buscarEnIndice('#' + args[0]) || {}; return Object.assign({}, r, { area: args[1] || r.area, estado: args[2] || r.estado, offline: true }); }
+  if (accion === 'registrarMovimiento') { var m = buscarEnIndice('#' + a.fila) || {}; return Object.assign({}, m, { area: a.destino || m.area, offline: true }); }
+  return null;
+}
+function respuestaLocal(accion, args) {
+  if (accion === 'obtenerListas') return leerLS('invSaharaListas', null);
+  if (accion === 'indiceInventario') return indiceLocal();
+  if (accion === 'buscarCodigo') return buscarEnIndice(args[0]);
+  if (accion === 'buscarTexto') {
+    var t = norm(args[0]);
+    return indiceLocal().filter(function (r) { return norm([r.id, r.codigo, r.serie, r.tipo, r.marca, r.modelo, r.area, r.responsable].join(' ')).indexOf(t) !== -1; }).slice(0, 40);
+  }
+  if (accion === 'miUsuario') return leerLS('invSaharaUsuario', null);
+  if (accion === 'estadoIA') return { activa: false, pista: '' };
+  return undefined;
+}
+function encolar(accion, args) {
+  var c = leerCola();
+  c.push({ accion: accion, args: args, ts: Date.now(), resumen: resumenCola(accion, args) });
+  guardarCola(c); estadoRed();
+}
 function llamarApi(accion, args, ok, fail) {
   if (!API.url || !API.token) { mostrarConfig(); if (fail) fail(new Error('Falta configurar la conexión.')); return; }
-  fetch(API.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: API.token, accion: accion, args: args }) })
+  var sinRed = typeof navigator.onLine === 'boolean' && !navigator.onLine;
+  function usarLocal(err) {
+    if (SIN_SENAL_OK.indexOf(accion) !== -1) { encolar(accion, args); if (ok) ok(respuestaSinSenal(accion, args)); return true; }
+    var loc = respuestaLocal(accion, args);
+    if (loc !== undefined && loc !== null || accion === 'buscarCodigo') { if (ok) ok(loc); return true; }
+    if (fail) fail(err || new Error('Sin señal: esta opción necesita internet.'));
+    return false;
+  }
+  if (sinRed) { usarLocal(); return; }
+  fetch(API.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: API.token, u: (typeof A !== 'undefined' && A.nombre) || '', accion: accion, args: args }) })
     .then(function (r) { return r.json(); })
     .then(function (j) {
-      if (j.ok) { if (ok) ok(j.data); }
-      else { var e = new Error(j.error || 'Error del servidor'); if (fail) fail(e); else console.error(e); }
+      if (j.ok) {
+        if (accion === 'obtenerListas') guardarLS('invSaharaListas', j.data);
+        if (accion === 'indiceInventario') guardarLS('invSaharaIndice', j.data);
+        if (accion === 'guardarDispositivo' && j.data && j.data.registro && j.data.registro.id) {
+          var idx = indiceLocal().filter(function (x) { return x.fila !== j.data.registro.fila; }); idx.push(j.data.registro); guardarLS('invSaharaIndice', idx);
+        }
+        if (ok) ok(j.data);
+      } else { var e = new Error(j.error || 'Error del servidor'); if (fail) fail(e); else console.error(e); }
     })
-    .catch(function (e) { var er = new Error('Sin conexión con el servidor (' + e.message + ')'); if (fail) fail(er); else console.error(er); });
+    .catch(function (e) { usarLocal(new Error('Sin conexión con el servidor (' + e.message + ')')); });
 }
+var sincronizando = false;
+function sincronizar() {
+  if (sincronizando || !API.url || (typeof navigator.onLine === 'boolean' && !navigator.onLine)) return;
+  var cola = leerCola(); if (!cola.length) { estadoRed(); return; }
+  sincronizando = true; estadoRed();
+  var q = cola[0];
+  fetch(API.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: API.token, u: (typeof A !== 'undefined' && A.nombre) || '', accion: q.accion, args: q.args }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      var c = leerCola(); c.shift(); guardarCola(c);
+      if (!j.ok || (j.data && j.data.duplicado)) {
+        var conf = leerConf();
+        conf.push({ accion: q.accion, args: q.args, resumen: q.resumen, error: j.ok ? 'Ya existe como ' + j.data.registro.id + ' (' + (j.data.registro.area || '') + ')' : j.error });
+        guardarConf(conf);
+      }
+      sincronizando = false;
+      if (c.length) sincronizar();
+      else { estadoRed(); google.script.run.withSuccessHandler(function () {}).indiceInventario(); if (typeof contarHoy === 'function') contarHoy(); }
+      if (typeof pintarPendientes === 'function' && document.getElementById('pend-lista')) pintarPendientes();
+    })
+    .catch(function () { sincronizando = false; estadoRed(); });
+}
+function estadoRed() {
+  var el = document.getElementById('estado-red'); if (!el) return;
+  var n = leerCola().length, k = leerConf().length, en = !(typeof navigator.onLine === 'boolean' && !navigator.onLine);
+  el.textContent = (en ? (sincronizando ? '🔄 Subiendo…' : '🟢 En línea') : '🟠 Sin señal') + (n ? ' · ' + n + ' pendiente(s)' : '') + (k ? ' · ⚠️ ' + k + ' por revisar' : '');
+}
+window.addEventListener('online', function () { estadoRed(); sincronizar(); });
+window.addEventListener('offline', estadoRed);
+setInterval(sincronizar, 20000);
 window.google = { script: {} };
 Object.defineProperty(window.google.script, 'run', { get: function () {
   var ok = null, fail = null, h;
@@ -326,6 +507,7 @@ function panel(p) {
   $('panel-lector').classList.toggle('oculto', p !== 'lector');
   $('panel-existe').classList.toggle('oculto', p !== 'existe');
   $('panel-form').classList.toggle('oculto', p !== 'form');
+  ['mov', 'acta', 'hist'].forEach(function (n) { $('panel-' + n).classList.toggle('oculto', p !== n); });
   window.scrollTo(0, 0);
 }
 function llenarSelect(el, items, conVacio) {
@@ -374,9 +556,9 @@ function crearLector() {
   return lector;
 }
 function alternarCamara() { camaraActiva ? detenerCamara() : iniciarCamara(); }
-function iniciarCamara() {
+function iniciarCamara(conservarMensaje) {
   if (!crearLector() || camaraActiva) return;
-  mostrar('', '');
+  if (conservarMensaje !== true) mostrar('', '');
   lector.start({ facingMode: 'environment' },
     { fps: 12, qrbox: function (w, h) { return { width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.45) }; } },
     function (texto) { alDetectar(texto); },
@@ -435,10 +617,10 @@ function mostrarExistente(r, codigo) {
     '<div><b>Equipo:</b> ' + esc([r.tipo, r.marca, r.modelo].filter(Boolean).join(' · ')) + '</div>' +
     '<div><b>Serie:</b> ' + esc(r.serie || '—') + ' &nbsp; <b>Código:</b> ' + esc(r.codigo || '—') + '</div>' +
     '<div><b>Área:</b> ' + esc(r.area || '—') + ' &nbsp; <b>Responsable:</b> ' + esc(r.responsable || '—') + '</div>' +
-    '<div><b>Estado:</b> ' + esc(r.estado || '—') + '</div>' +
+    '<div><b>Estado:</b> ' + esc(r.estado || '—') + ((Number(r.cantidad) || 1) > 1 ? ' &nbsp; <b>Cantidad:</b> ' + r.cantidad : '') + '</div>' +
     '<div><b>Última verificación:</b> ' + esc(r.ultimaVerificacion || '—') + '</div>' +
     (r.obs ? '<div><b>Obs.:</b> ' + esc(r.obs) + '</div>' : '') +
-    (r.fotoUrl ? '<div><a class="verfoto" target="_blank" href="' + esc(r.fotoUrl) + '">📷 Ver foto</a></div>' : '<div style="color:#999">Sin foto · usa “Editar datos” para agregarla</div>');
+    (r.fotoUrl ? '<div><a class="verfoto" target="_blank" href="' + esc(r.fotoUrl) + '">📷 Ver foto</a></div>' : '<div style="color:#999">Sin foto' + (U.rol === 'completo' ? ' · usa “Editar datos” para agregarla' : '') + '</div>');
   $('ex-area').value = (A.recordar && A.area) ? A.area : r.area;
   $('ex-estado').value = r.estado || 'Bueno';
   panel('existe');
@@ -450,7 +632,7 @@ function verificarExistente() {
   google.script.run.withSuccessHandler(function (r) {
     $('panel-existe').classList.remove('cargando');
     if (A.recordar && area) { A.area = area; guardarAjustes(); }
-    mostrar('ok', '✔ <b>' + esc(r.id) + '</b> verificado en ' + esc(r.area));
+    mostrar('ok', '✔ <b>' + esc(r.id) + '</b> verificado en ' + esc(r.area) + (r.offline ? ' (pendiente de subir)' : ''));
     contarHoy();
     volverAEscanear(true);
   }).withFailureHandler(function (e) { $('panel-existe').classList.remove('cargando'); falla(e); })
@@ -559,7 +741,7 @@ function aplicarAnalisis(r) {
     if ($('f-categoria').value) { $('f-categoria').style.background = '#fff8d6'; puestos.push('categoría'); filtrarTipos(); }
   }
   poner('f-tipo', r.tipo, 'tipo'); poner('f-marca', r.marca, 'marca'); poner('f-modelo', r.modelo, 'modelo');
-  poner('f-serie', r.serie, 'serie'); poner('f-red', r.red, 'MAC'); sumar('f-specs', r.specs, 'especificaciones'); sumar('f-obs', r.obs, 'descripción');
+  poner('f-serie', r.serie, 'serie'); poner('f-red', r.red, 'MAC'); sumar('f-specs', r.specs, 'especificaciones'); sumar('f-obs', r.obs, 'descripción'); poner('f-valor', r.valor, 'valor aprox.');
   $('f-btn-etiqueta').textContent = '➕ Agregar otro lado u otra etiqueta (foto ' + (ladosLeidos + 1) + ')';
   $('f-ia').innerHTML = '<div class="aviso ' + (puestos.length ? 'ok' : 'warn') + '">' +
     (ladosLeidos > 1 ? '<b>Foto ' + ladosLeidos + ':</b> ' : '') +
@@ -595,18 +777,18 @@ function guardar(forzar) {
   if (d.foto) $('btn-guardar').textContent = '⏳ Subiendo foto…';
   google.script.run.withSuccessHandler(function (r) {
     $('panel-form').classList.remove('cargando'); $('btn-guardar').textContent = '💾 Guardar';
-    if (r.duplicado) {
+    if (r && r.duplicado) {
       if (confirm('Ese código o serie ya existe como ' + r.registro.id + ' (' + [r.registro.tipo, r.registro.marca, r.registro.modelo].filter(Boolean).join(' ') +
         ', ' + r.registro.area + ').\n\nAceptar = registrarlo igual como equipo distinto\nCancelar = ver el existente')) guardar(true);
       else mostrarExistente(r.registro);
       return;
     }
     if (A.recordar) { A.area = d.area; A.responsable = d.responsable; guardarAjustes(); }
-    var reg = r.registro;
+    var reg = r.registro; regEtiqueta = reg;
     quitarFoto();
-    mostrar('ok', (r.actualizado ? '✔ Actualizado' : '✔ Guardado') +
+    mostrar('ok', (r.offline ? '📶 Guardado en el celular (sin señal). Se subirá solo.' : (r.actualizado ? '✔ Actualizado' : '✔ Guardado')) +
       '<div class="idgrande">' + esc(reg.id) + '</div>' +
-      (!reg.codigo ? '<div style="text-align:center">Anota este ID en la etiqueta del equipo.</div>' : '') +
+      (r.offline ? '' : '<button class="btn" style="margin:6px 0" onclick="imprimirEtiqueta()">🖨️ Imprimir etiqueta</button>') +
       (reg.fotoUrl ? '<div style="text-align:center">📷 Foto guardada</div>' : ''));
     if (r.nuevo) {
       L.total++; if (reg.marca && L.marcas.indexOf(reg.marca) === -1) { L.marcas.push(reg.marca); $('dl-marcas').innerHTML += '<option value="' + esc(reg.marca) + '">'; }
@@ -623,7 +805,7 @@ function volverAEscanear(conservarMensaje) {
   actual = null; procesando = false;
   if (!conservarMensaje) mostrar('', '');
   panel('lector');
-  if (A.continuo && conservarMensaje) setTimeout(iniciarCamara, 400);
+  if (A.continuo && conservarMensaje) setTimeout(function () { iniciarCamara(true); }, 400);
 }
 
 function mostrarIA(s) { $('ia-estado').innerHTML = s.activa ? '✔ IA activa (clave ' + esc(s.pista) + ')' : 'IA no configurada · se usa lectura de texto'; }
@@ -649,8 +831,8 @@ function idsFaltantes() {
 }
 
 function exportar(conCorreo) {
-  var op = { excel: $('x-excel').checked, pdf: $('x-pdf').checked, control: $('x-control').checked, areaControl: $('c-area').value, correo: conCorreo ? $('x-correo').value.trim() : '', mensaje: $('x-mensaje').value.trim() };
-  if (!op.excel && !op.pdf && !op.control) { alert('Elige al menos un archivo.'); return; }
+  var op = { excel: $('x-excel').checked, pdf: $('x-pdf').checked, control: $('x-control').checked, areaControl: $('c-area').value, faltantes: $('x-faltantes').checked, faltantesDesde: $('f-desde').value || hoyTexto(), correo: conCorreo ? $('x-correo').value.trim() : '', mensaje: $('x-mensaje').value.trim() };
+  if (!op.excel && !op.pdf && !op.control && !op.faltantes) { alert('Elige al menos un archivo.'); return; }
   if (conCorreo && !op.correo) { alert('Escribe el correo de destino.'); $('x-correo').focus(); return; }
   try { A.correo = $('x-correo').value.trim(); localStorage.setItem('invSahara', JSON.stringify(A)); } catch (e) {}
   $('x-res').innerHTML = '⏳ Generando' + (conCorreo ? ' y enviando' : '') + '… (puede tardar unos segundos)';
@@ -680,6 +862,199 @@ function buscar() {
 }
 function abrirResultado(i) { verTab('escanear'); mostrarExistente(window._rs[i]); }
 
+/* ---------- usuario y permisos ---------- */
+var U = { nombre: '', rol: 'completo', principal: true };
+try { var gu = JSON.parse(localStorage.getItem('invSaharaUsuario') || 'null'); if (gu) U = gu; } catch (e) {}
+function aplicarRol() {
+  document.querySelectorAll('[data-rol]').forEach(function (el) {
+    el.classList.toggle('oculto', el.getAttribute('data-rol').split(' ').indexOf(U.rol) === -1);
+  });
+  document.querySelectorAll('[data-principal]').forEach(function (el) { el.classList.toggle('oculto', !U.principal); });
+  if (!U.principal && U.nombre) {
+    $('a-nombre').value = U.nombre; $('a-nombre').disabled = true; A.nombre = U.nombre;
+  }
+  $('rol-usuario').textContent = U.principal ? 'Administrador principal' : (U.nombre + ' · ' + ({ completo: 'acceso completo', movimientos: 'entradas y salidas', consulta: 'solo consulta' }[U.rol] || U.rol));
+}
+function cargarUsuario() {
+  google.script.run.withSuccessHandler(function (u) {
+    U = u; try { localStorage.setItem('invSaharaUsuario', JSON.stringify(u)); } catch (e) {}
+    aplicarRol();
+    if (U.principal) cargarUsuarios();
+  }).withFailureHandler(function () {}).miUsuario();
+}
+
+/* ---------- etiqueta individual (Zebra 2" x 1", 203 dpi) ---------- */
+function zplCliente(r) {
+  function t(x, n) { return String(x == null ? '' : x).replace(/[\^~\\]/g, ' ').trim().substring(0, n); }
+  var fecha = String(r.fechaRegistro || '').substring(0, 10);
+  var mm = [r.marca, r.modelo].filter(Boolean).join(' ');
+  var cant = Number(r.cantidad) || 1;
+  return '^XA^CI28^PW406^LL203^LH0,0\n' +
+    '^FO12,6^A0N,20,20^FDIMPORTADORA SAHARA^FS\n' +
+    '^FO250,6^A0N,20,20^FD' + fecha + '^FS\n' +
+    '^FO12,28^BY2,2.5,46^BCN,46,N,N,N^FD' + t(r.id, 20) + '^FS\n' +
+    '^FO12,78^A0N,24,24^FD' + t(r.id, 20) + '^FS\n' +
+    '^FO12,104^A0N,19,19^FD' + t([r.tipo, mm].filter(Boolean).join(' - '), 40) + '^FS\n' +
+    '^FO12,126^A0N,19,19^FDS/N: ' + t(r.serie || r.codigo || '-', 34) + '^FS\n' +
+    '^FO12,148^A0N,19,19^FDArea: ' + t(r.area, 22) + (cant > 1 ? '  Cant: ' + cant : '') + '^FS\n' +
+    '^FO12,170^A0N,19,19^FDResp.: ' + t(r.responsable || '-', 30) + '^FS\n' +
+    '^XZ';
+}
+var regEtiqueta = null;
+function imprimirEtiqueta() {
+  var r = regEtiqueta || actual; if (!r || !r.id || r.id.indexOf('pendiente') !== -1) { alert('El ID se asigna al subir el registro. Imprime la etiqueta cuando haya señal.'); return; }
+  var zpl = zplCliente(r), nombre = r.id + '.zpl', archivo = null;
+  try { archivo = new File([zpl], nombre, { type: 'text/plain' }); } catch (e) {}
+  if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+    navigator.share({ files: [archivo], title: 'Etiqueta ' + r.id }).catch(function (e) { if (e && e.name !== 'AbortError') descargarTexto(zpl, nombre); });
+  } else descargarTexto(zpl, nombre);
+}
+function descargarTexto(txt, nombre) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = nombre;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+/* ---------- entradas y salidas ---------- */
+function abrirMovimiento() {
+  if (!actual) return;
+  var r = actual, lote = (Number(r.cantidad) || 1) > 1;
+  $('mov-titulo').innerHTML = '<b>' + esc(r.id) + '</b> · ' + esc([r.tipo, r.marca, r.modelo].filter(Boolean).join(' ')) +
+    '<br><small>Área actual: ' + esc(r.area || '—') + (lote ? ' · ' + r.cantidad + ' unidades' : '') + '</small>';
+  llenarSelect($('mov-tipo'), L.tiposMov || ['Salida', 'Entrada', 'Traslado', 'Préstamo', 'Devolución de préstamo', 'Envío a reparación', 'Regreso de reparación', 'Baja'], false);
+  llenarSelect($('mov-destino'), L.areas || [], true);
+  $('mov-cant').value = 1; $('mov-cant-caja').classList.toggle('oculto', !lote);
+  $('mov-motivo').value = ''; $('mov-recibe').value = ''; $('mov-entrega').value = A.nombre || U.nombre || '';
+  ajustarMov();
+  panel('mov');
+}
+function ajustarMov() {
+  var t = $('mov-tipo').value, lote = actual && (Number(actual.cantidad) || 1) > 1;
+  var sinDestino = t === 'Baja' || (lote && (t === 'Salida' || t === 'Entrada'));
+  $('mov-destino-caja').classList.toggle('oculto', sinDestino && !(lote && t === 'Salida'));
+  $('mov-ayuda').textContent = lote && (t === 'Salida' || t === 'Entrada') ? (t === 'Salida' ? 'Se restan unidades del lote.' : 'Se suman unidades al lote.') :
+    t === 'Envío a reparación' ? 'El estado cambia a "En reparación".' : t === 'Baja' ? 'El equipo queda como "Dado de baja".' :
+    t === 'Salida' ? 'Si no eliges destino queda como "Fuera de la empresa".' : '';
+}
+function guardarMovimiento() {
+  if (!actual) return;
+  var m = { fila: actual.fila, tipo: $('mov-tipo').value, cantidad: $('mov-cant').value, destino: $('mov-destino').value,
+    motivo: $('mov-motivo').value.trim(), recibe: $('mov-recibe').value.trim(), entrega: $('mov-entrega').value.trim() };
+  if (['Salida', 'Préstamo', 'Traslado'].indexOf(m.tipo) !== -1 && !m.recibe && !m.destino) { alert('Indica a dónde va o quién lo recibe.'); return; }
+  $('panel-mov').classList.add('cargando');
+  google.script.run.withSuccessHandler(function (r) {
+    $('panel-mov').classList.remove('cargando');
+    mostrar('ok', '✔ ' + esc(m.tipo) + ' registrada para <b>' + esc(actual.id) + '</b>' + (r && r.offline ? ' (pendiente de subir)' : '') +
+      (r && r.area ? '<br><small>Área: ' + esc(r.area) + (r.cantidad > 1 ? ' · Quedan ' + r.cantidad : '') + '</small>' : ''));
+    contarHoy(); volverAEscanear(true);
+  }).withFailureHandler(function (e) { $('panel-mov').classList.remove('cargando'); falla(e); }).registrarMovimiento(m);
+}
+
+/* ---------- acta de entrega ---------- */
+function abrirActa() {
+  if (!actual) return;
+  $('acta-titulo').innerHTML = '<b>' + esc(actual.id) + '</b> · ' + esc([actual.tipo, actual.marca, actual.modelo].filter(Boolean).join(' '));
+  $('acta-recibe').value = actual.responsable || ''; $('acta-cargo').value = ''; $('acta-identidad').value = '';
+  $('acta-acc').value = ''; $('acta-obs').value = ''; $('acta-res').innerHTML = '';
+  panel('acta');
+}
+function generarActa() {
+  var a = { fila: actual.fila, recibe: $('acta-recibe').value.trim(), cargo: $('acta-cargo').value.trim(), identidad: $('acta-identidad').value.trim(),
+    accesorios: $('acta-acc').value.trim(), observaciones: $('acta-obs').value.trim(), entrega: A.nombre || U.nombre || '' };
+  if (!a.recibe) { alert('Escribe quién recibe el equipo.'); return; }
+  $('acta-res').innerHTML = '⏳ Generando acta…';
+  google.script.run.withSuccessHandler(function (r) {
+    $('acta-res').innerHTML = '<div class="aviso ok">✔ ' + esc(r.nombre) + '<br><a class="verfoto" target="_blank" href="' + esc(r.descarga) + '">⬇️ Descargar PDF</a> · <a class="verfoto" target="_blank" href="' + esc(r.url) + '">Abrir para imprimir</a></div>';
+  }).withFailureHandler(function (e) { $('acta-res').innerHTML = '<div class="aviso err">' + esc(e.message || e) + '</div>'; }).actaEntrega(a);
+}
+
+/* ---------- historial ---------- */
+function verHistorial() {
+  if (!actual) return;
+  $('hist-titulo').innerHTML = '<b>' + esc(actual.id) + '</b> · ' + esc([actual.tipo, actual.marca, actual.modelo].filter(Boolean).join(' '));
+  $('hist-lista').innerHTML = '⏳ Cargando…';
+  panel('hist');
+  google.script.run.withSuccessHandler(function (h) {
+    $('hist-lista').innerHTML = h.length ? h.map(function (x) {
+      return '<div class="mov"><div class="t">' + esc(x.accion) + ' <small>' + esc(x.fecha) + '</small></div><div class="s">' + esc(x.detalle) + '</div>' +
+        ((x.desde || x.hacia) && x.desde !== x.hacia ? '<div class="s">📍 ' + esc(x.desde || '—') + ' → ' + esc(x.hacia || '—') + '</div>' : '') +
+        (x.recibe || x.entrega ? '<div class="s">' + (x.entrega ? 'Entrega: ' + esc(x.entrega) + ' ' : '') + (x.recibe ? 'Recibe: ' + esc(x.recibe) : '') + '</div>' : '') +
+        '<div class="s">👤 ' + esc(x.usuario || '—') + '</div></div>';
+    }).join('') : '<p>Sin movimientos registrados todavía.</p>';
+  }).withFailureHandler(function (e) { $('hist-lista').innerHTML = '<div class="aviso err">' + esc(e.message || e) + '</div>'; }).historialEquipo(actual.id);
+}
+
+/* ---------- faltantes ---------- */
+function hoyTexto() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function verFaltantes() {
+  var desde = $('f-desde').value || hoyTexto();
+  try { A.inicioInv = desde; guardarAjustes(); } catch (e) {}
+  $('falt-res').innerHTML = '⏳ Comparando…';
+  google.script.run.withSuccessHandler(function (r) {
+    $('falt-res').innerHTML = '<div class="aviso ' + (r.faltantes.length ? 'warn' : 'ok') + '">Registrados: <b>' + r.total + '</b> · Verificados: <b>' + r.verificados +
+      '</b> · No encontrados: <b>' + r.faltantes.length + '</b>' +
+      (r.archivo ? '<br><a class="verfoto" target="_blank" href="' + esc(r.archivo.descarga) + '">⬇️ PDF de faltantes</a>' : '') + '</div>' +
+      r.faltantes.slice(0, 80).map(function (f) {
+        return '<div class="tarjeta res" style="margin-bottom:6px"><div class="t">' + esc(f.id) + ' · ' + esc(f.equipo) + '</div>' +
+          '<div class="s">📍 ' + esc(f.area || '—') + (f.resp ? ' · 👤 ' + esc(f.resp) : '') + ' · última vez: ' + esc(f.ultima) + '</div></div>';
+      }).join('') + (r.faltantes.length > 80 ? '<small class="ayuda">…y ' + (r.faltantes.length - 80) + ' más en el PDF.</small>' : '');
+  }).withFailureHandler(function (e) { $('falt-res').innerHTML = '<div class="aviso err">' + esc(e.message || e) + '</div>'; }).reporteFaltantes(desde, true);
+}
+
+/* ---------- usuarios (solo administrador principal) ---------- */
+function cargarUsuarios() {
+  google.script.run.withSuccessHandler(pintarUsuarios).withFailureHandler(function () {}).listarUsuarios();
+}
+function pintarUsuarios(lista) {
+  $('usr-lista').innerHTML = lista.length ? lista.map(function (u) {
+    return '<div class="mov"><div class="t">' + esc(u.nombre) + ' <small>' + esc(u.rol) + (u.creado ? ' · desde ' + esc(u.creado) : '') + '</small></div>' +
+      '<div class="fila2"><button class="btn sec" onclick="compartirUsuario(\'' + esc(u.id) + '\')">📤 Enviar enlace</button>' +
+      '<button class="btn sec" style="color:#c62828" onclick="quitarUsuario(\'' + esc(u.id) + '\',\'' + esc(u.nombre).replace(/'/g, '') + '\')">Quitar acceso</button></div></div>';
+  }).join('') : '<p style="font-size:14px;color:#666">Todavía no hay otros usuarios.</p>';
+}
+function crearUsuarioUI() {
+  var n = $('usr-nombre').value.trim(), r = $('usr-rol').value;
+  if (!n) { alert('Escribe el nombre.'); return; }
+  google.script.run.withSuccessHandler(function (u) {
+    $('usr-nombre').value = ''; cargarUsuarios(); mostrarEnlace(u.nombre, u.enlace);
+  }).withFailureHandler(falla).crearUsuario(n, r);
+}
+function compartirUsuario(id) {
+  google.script.run.withSuccessHandler(function (u) { mostrarEnlace(u.nombre, u.enlace); }).withFailureHandler(falla).enlaceDeUsuario(id);
+}
+function mostrarEnlace(nombre, enlace) {
+  var txt = 'Hola ' + nombre + ', este es tu acceso al inventario de equipos de Importadora Sahara. Ábrelo en Chrome y guárdalo en la pantalla de inicio. No lo compartas: ' + enlace;
+  $('usr-enlace').innerHTML = '<div class="aviso ok">Acceso de <b>' + esc(nombre) + '</b> listo.<br>' +
+    '<a class="verfoto" target="_blank" href="https://wa.me/?text=' + encodeURIComponent(txt) + '">💬 Enviar por WhatsApp</a> · ' +
+    '<a class="verfoto" href="#" onclick="copiarEnlace(event)">📋 Copiar enlace</a></div>';
+  window._enlaceUsr = enlace;
+}
+function copiarEnlace(ev) {
+  ev.preventDefault();
+  try { navigator.clipboard.writeText(window._enlaceUsr).then(function () { alert('Enlace copiado.'); }); } catch (e) { prompt('Copia el enlace:', window._enlaceUsr); }
+}
+function quitarUsuario(id, nombre) {
+  if (!confirm('¿Quitar el acceso de ' + nombre + '? Su enlace dejará de funcionar.')) return;
+  google.script.run.withSuccessHandler(pintarUsuarios).withFailureHandler(falla).revocarUsuario(id);
+}
+
+/* ---------- pendientes sin señal ---------- */
+function pintarPendientes() {
+  var cola = leerCola(), conf = leerConf();
+  $('pend-lista').innerHTML = (cola.length ? cola.map(function (q) { return '<div class="s">⏳ ' + esc(q.resumen) + '</div>'; }).join('') : '<p style="font-size:14px;color:#666">Nada pendiente. Todo está subido.</p>') +
+    conf.map(function (q, i) {
+      return '<div class="aviso warn" style="margin-top:6px">' + esc(q.resumen) + '<br><small>' + esc(q.error) + '</small>' +
+        (q.accion === 'guardarDispositivo' ? '<div class="fila2"><button class="btn sec" onclick="resolverConf(' + i + ',true)">Registrar igual</button><button class="btn sec" onclick="resolverConf(' + i + ',false)">Descartar</button></div>'
+          : '<button class="btn sec" onclick="resolverConf(' + i + ',false)">Descartar</button>') + '</div>';
+    }).join('');
+}
+function resolverConf(i, reintentar) {
+  var conf = leerConf(), q = conf.splice(i, 1)[0]; guardarConf(conf);
+  if (reintentar && q) { q.args[0].forzar = true; var c = leerCola(); c.push(q); guardarCola(c); sincronizar(); }
+  pintarPendientes(); estadoRed();
+}
+
 /* ---------- inicio ---------- */
 $('a-nombre').value = A.nombre || '';
 $('a-continuo').checked = A.continuo !== false;
@@ -688,7 +1063,13 @@ $('x-correo').value = A.correo || '';
 estadoConexion();
 if (!API.url || !API.token) { mostrarConfig(); }
 else { google.script.run.withSuccessHandler(mostrarIA).estadoIA(); }
-if (API.url && API.token) cargarListas();
+$('f-desde').value = A.inicioInv || hoyTexto();
+aplicarRol(); estadoRed(); pintarPendientes();
+if (API.url && API.token) {
+  cargarListas(); cargarUsuario();
+  google.script.run.withSuccessHandler(function () {}).withFailureHandler(function () {}).indiceInventario();
+  setTimeout(sincronizar, 2500);
+}
 </script>
 </body>
 </html>
