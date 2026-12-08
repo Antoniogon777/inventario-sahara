@@ -207,7 +207,8 @@
   <!-- ===== BUSCAR ===== -->
   <section id="v-buscar" class="oculto">
     <div class="tarjeta">
-      <input id="q" placeholder="ID, serie, marca, modelo, área, responsable…" onkeydown="if(event.key==='Enter')buscar()">
+      <input id="q" placeholder="Ej.: dell caja 1 · cable bodega · camara" enterkeyhint="search" onkeydown="if(event.key==='Enter')buscar()">
+      <small class="ayuda">Puedes escribir varias palabras en cualquier orden; no importan las tildes.</small>
       <button class="btn" onclick="buscar()">🔎 Buscar</button>
     </div>
     <div id="resultados"></div>
@@ -334,6 +335,7 @@ function leerConf() { return leerLS('invSaharaConflictos', []); }
 function guardarConf(c) { guardarLS('invSaharaConflictos', c); }
 function indiceLocal() { return leerLS('invSaharaIndice', []); }
 function norm(s) { return String(s || '').trim().toUpperCase(); }
+function plano(s) { return String(s == null ? '' : s).normalize('NFD').replace(/\p{M}/gu, '').toUpperCase(); }
 
 function resumenCola(accion, args) {
   var a = args[0] || {};
@@ -364,8 +366,11 @@ function respuestaLocal(accion, args) {
   if (accion === 'indiceInventario') return indiceLocal();
   if (accion === 'buscarCodigo') return buscarEnIndice(args[0]);
   if (accion === 'buscarTexto') {
-    var t = norm(args[0]);
-    return indiceLocal().filter(function (r) { return norm([r.id, r.codigo, r.serie, r.tipo, r.marca, r.modelo, r.area, r.responsable].join(' ')).indexOf(t) !== -1; }).slice(0, 40);
+    var pal = plano(args[0]).trim().split(/\s+/).filter(Boolean);
+    return indiceLocal().filter(function (r) {
+      var txt = plano([r.id, r.codigo, r.serie, r.categoria, r.tipo, r.marca, r.modelo, r.area, r.responsable, r.estado].join(' '));
+      return pal.every(function (w) { return txt.indexOf(w) !== -1; });
+    }).slice(0, 40);
   }
   if (accion === 'miUsuario') return leerLS('invSaharaUsuario', null);
   if (accion === 'estadoIA') return { activa: false, pista: '' };
