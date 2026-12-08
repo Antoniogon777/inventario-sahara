@@ -88,6 +88,8 @@
       </div>
       <button class="btn sec" onclick="sinCodigo()">🏷️ Equipo sin código (asignar ID)</button>
       <button class="btn" style="background:#6a4c93" onclick="identificarObjeto()">🔍 Identificar objeto o cable (foto)</button>
+      <button class="btn" style="background:#00796b" onclick="document.getElementById('f-similar').click()">🔎 Buscar uno ya registrado (foto)</button>
+      <input type="file" id="f-similar" accept="image/*" capture="environment" class="oculto" onchange="buscarSimilar(this)">
       <input type="file" id="foto" accept="image/*" capture="environment" class="oculto" onchange="leerFoto(this)">
       <small class="ayuda">Si la cámara en vivo no abre, usa “Foto del código”: toma la foto de cerca y bien enfocada.</small>
     </div>
@@ -102,6 +104,7 @@
       <label>Estado actual</label>
       <select id="ex-estado"></select>
       <button class="btn verde" onclick="verificarExistente()" data-rol="completo movimientos">✔ Marcar como verificado</button>
+      <button class="btn" style="background:#00796b" onclick="sumarUnidadesUI()" data-rol="completo movimientos">➕ Sumar unidades idénticas</button>
       <div class="fila2">
         <button class="btn" onclick="abrirMovimiento()" data-rol="completo movimientos">🔄 Entrada / salida</button>
         <button class="btn sec" onclick="imprimirEtiqueta()">🖨️ Etiqueta</button>
@@ -145,6 +148,12 @@
       <button class="btn verde" onclick="generarActa()">📄 Generar acta (PDF)</button>
       <div id="acta-res" style="margin-top:8px"></div>
       <button class="btn sec" onclick="mostrarExistente(actual)">↩ Volver</button>
+    </div>
+
+    <!-- Parecidos por foto -->
+    <div class="tarjeta oculto" id="panel-sim">
+      <div id="sim-res"></div>
+      <button class="btn sec" onclick="volverAEscanear()">↩ Volver</button>
     </div>
 
     <!-- Historial -->
@@ -321,7 +330,7 @@ var API = { url: '', token: '' };
   }
 })();
 /* ---------- trabajo sin señal: cola local y sincronización ---------- */
-var SIN_SENAL_OK = ['guardarDispositivo', 'marcarVerificado', 'registrarMovimiento'];
+var SIN_SENAL_OK = ['guardarDispositivo', 'marcarVerificado', 'registrarMovimiento', 'sumarUnidades'];
 function leerLS(k, def) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } }
 function guardarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 function leerCola() { return leerLS('invSaharaCola', []); }
@@ -342,6 +351,7 @@ function resumenCola(accion, args) {
   if (accion === 'guardarDispositivo') return (a.fila ? 'Edición ' : 'Nuevo: ') + [a.tipo, a.marca, a.modelo].filter(Boolean).join(' ') + (a.codigo ? ' (' + a.codigo + ')' : '') + ' · ' + (a.area || '');
   if (accion === 'marcarVerificado') { var r = buscarEnIndice('#' + args[0]); return 'Verificado: ' + (r ? r.id : 'fila ' + args[0]); }
   if (accion === 'registrarMovimiento') { var e = buscarEnIndice('#' + a.fila); return a.tipo + ': ' + (e ? e.id : 'fila ' + a.fila); }
+  if (accion === 'sumarUnidades') { var su = buscarEnIndice('#' + args[0]); return 'Sumar ' + args[1] + ' unidad(es): ' + (su ? su.id : 'fila ' + args[0]); }
   return accion;
 }
 function buscarEnIndice(c) {
@@ -359,6 +369,7 @@ function respuestaSinSenal(accion, args) {
   }
   if (accion === 'marcarVerificado') { var r = buscarEnIndice('#' + args[0]) || {}; return Object.assign({}, r, { area: args[1] || r.area, estado: args[2] || r.estado, offline: true }); }
   if (accion === 'registrarMovimiento') { var m = buscarEnIndice('#' + a.fila) || {}; return Object.assign({}, m, { area: a.destino || m.area, offline: true }); }
+  if (accion === 'sumarUnidades') { var s2 = buscarEnIndice('#' + args[0]) || {}; return Object.assign({}, s2, { cantidad: (Number(s2.cantidad) || 1) + (parseInt(args[1], 10) || 0), offline: true }); }
   return null;
 }
 function respuestaLocal(accion, args) {
@@ -512,7 +523,7 @@ function panel(p) {
   $('panel-lector').classList.toggle('oculto', p !== 'lector');
   $('panel-existe').classList.toggle('oculto', p !== 'existe');
   $('panel-form').classList.toggle('oculto', p !== 'form');
-  ['mov', 'acta', 'hist'].forEach(function (n) { $('panel-' + n).classList.toggle('oculto', p !== n); });
+  ['mov', 'acta', 'hist', 'sim'].forEach(function (n) { $('panel-' + n).classList.toggle('oculto', p !== n); });
   window.scrollTo(0, 0);
 }
 function llenarSelect(el, items, conVacio) {
@@ -1058,6 +1069,65 @@ function resolverConf(i, reintentar) {
   var conf = leerConf(), q = conf.splice(i, 1)[0]; guardarConf(conf);
   if (reintentar && q) { q.args[0].forzar = true; var c = leerCola(); c.push(q); guardarCola(c); sincronizar(); }
   pintarPendientes(); estadoRed();
+}
+
+/* ---------- buscar registrado parecido por foto / sumar unidades ---------- */
+var fotoSimilar = null;
+function buscarSimilar(inp) {
+  var f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  detenerCamara(); mostrar('', '');
+  var url = URL.createObjectURL(f), img = new Image();
+  img.onload = function () {
+    var analisis = redimensionar(img, 1024, 0.8);
+    fotoSimilar = { foto: redimensionar(img, 1600, 0.85), miniatura: redimensionar(img, 220, 0.7) };
+    URL.revokeObjectURL(url);
+    panel('sim');
+    var t0 = Date.now();
+    $('sim-res').innerHTML = '<div class="aviso info">⏳ Identificando y buscando parecidos… <b id="sim-seg">0</b> s</div>';
+    var reloj = setInterval(function () { var e = $('sim-seg'); if (e) e.textContent = Math.round((Date.now() - t0) / 1000); else clearInterval(reloj); }, 1000);
+    google.script.run.withSuccessHandler(function (r) { clearInterval(reloj); pintarSimilares(r); })
+      .withFailureHandler(function (e) { clearInterval(reloj); $('sim-res').innerHTML = '<div class="aviso err">' + esc(e.message || e) + '</div>'; })
+      .buscarPorFoto(analisis);
+  };
+  img.onerror = function () { alert('No se pudo leer la foto, intenta de nuevo.'); };
+  img.src = url;
+}
+function pintarSimilares(r) {
+  window._sim = r;
+  var a = r.analisis || {};
+  var desc = [a.tipo, a.marca, a.modelo].filter(Boolean).join(' ') || a.obs || 'un objeto';
+  $('sim-res').innerHTML = '<div class="aviso info">La foto parece: <b>' + esc(desc) + '</b></div>' +
+    (r.candidatos.length ? '<p style="font-size:14px;margin:6px 0">Registrados parecidos. Toca el que corresponde:</p>' +
+      r.candidatos.map(function (c, i) {
+        return '<div class="tarjeta res" onclick="abrirSimilar(' + i + ')"><div class="t">' + esc(c.id) + ' · ' + esc([c.tipo, c.marca, c.modelo].filter(Boolean).join(' ')) + '</div>' +
+          '<div class="s">📍 ' + esc(c.area || '—') + ' · Cantidad: <b>' + (c.cantidad || 1) + '</b>' + (c.fotoUrl ? ' · <a class="verfoto" target="_blank" onclick="event.stopPropagation()" href="' + esc(c.fotoUrl) + '">📷 ver foto</a>' : '') + '</div></div>';
+      }).join('')
+      : '<div class="aviso warn">No encontré equipos registrados parecidos.</div>') +
+    '<button class="btn sec" onclick="registrarDesdeSimilar()">➕ No es ninguno: registrarlo como nuevo</button>';
+}
+function abrirSimilar(i) { mostrarExistente(window._sim.candidatos[i]); }
+function registrarDesdeSimilar() {
+  var a = (window._sim && window._sim.analisis) || {};
+  sinCodigo();
+  if (fotoSimilar) {
+    fotoActual = fotoSimilar;
+    $('f-preview').src = fotoActual.foto; $('f-preview').classList.remove('oculto');
+    $('f-fotobtn').textContent = 'Tomar otra foto'; $('f-quitar').classList.remove('oculto');
+  }
+  $('f-ia').classList.remove('oculto');
+  aplicarAnalisis(a);
+}
+function sumarUnidadesUI() {
+  if (!actual) return;
+  var n = prompt('¿Cuántas unidades idénticas encontraste de ' + actual.id + '?\nAhora hay ' + (actual.cantidad || 1) + '.', '1');
+  n = parseInt(n, 10);
+  if (!n || n < 1) return;
+  var id = actual.id;
+  google.script.run.withSuccessHandler(function (r) {
+    mostrar('ok', '✔ <b>' + esc(id) + '</b>: ahora hay <b>' + esc(r && r.cantidad) + '</b> unidades' + (r && r.offline ? ' (pendiente de subir)' : ''));
+    contarHoy(); volverAEscanear(true);
+  }).withFailureHandler(falla).sumarUnidades(actual.fila, n, 'Encontradas en inventario');
 }
 
 /* ---------- inicio ---------- */
