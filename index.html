@@ -179,7 +179,7 @@
       <input type="file" id="f-etiqueta" accept="image/*" capture="environment" class="oculto" onchange="leerEtiqueta(this)">
       <div id="f-ia" class="oculto" style="margin-top:8px"></div>
       <label>Código de barras escaneado</label>
-      <input id="f-codigo" autocomplete="off">
+      <input id="f-codigo" autocomplete="off" placeholder="Vacío = se genera solo con el ID al guardar">
       <div class="check"><input type="checkbox" id="f-esserie" onchange="copiarSerie()"><span>El código escaneado es el N° de serie</span></div>
       <label>N° de serie</label>
       <input id="f-serie" autocomplete="off">
@@ -658,7 +658,7 @@ function editarExistente() { abrirFormulario(actual); }
 
 function abrirFormulario(d) {
   var edit = !!d.fila;
-  $('form-titulo').innerHTML = edit ? 'Editando <b>' + esc(d.id) + '</b>' : (d.codigo ? 'Equipo nuevo · código <b>' + esc(d.codigo) + '</b>' : 'Equipo nuevo <b>sin código</b> · se le asignará un ID para etiquetar');
+  $('form-titulo').innerHTML = edit ? 'Editando <b>' + esc(d.id) + '</b>' : (d.codigo ? 'Equipo nuevo · código <b>' + esc(d.codigo) + '</b>' : 'Equipo nuevo <b>sin código</b> · al guardar se le genera ID y código de barras para la etiqueta');
   $('f-fila').value = d.fila || '';
   $('f-codigo').value = d.codigo || '';
   $('f-serie').value = d.serie || '';
@@ -911,7 +911,7 @@ function zplCliente(r) {
     '^FO12,28^BY2,2.5,46^BCN,46,N,N,N^FD' + t(r.id, 20) + '^FS\n' +
     '^FO12,78^A0N,24,24^FD' + t(r.id, 20) + '^FS\n' +
     '^FO12,104^A0N,19,19^FD' + t([r.tipo, mm].filter(Boolean).join(' - '), 40) + '^FS\n' +
-    '^FO12,126^A0N,19,19^FDS/N: ' + t(r.serie || r.codigo || '-', 34) + '^FS\n' +
+    '^FO12,126^A0N,19,19^FDS/N: ' + t(r.serie || (r.codigo && r.codigo !== r.id ? r.codigo : '') || '-', 34) + '^FS\n' +
     '^FO12,148^A0N,19,19^FDArea: ' + t(r.area, 22) + (cant > 1 ? '  Cant: ' + cant : '') + '^FS\n' +
     '^FO12,170^A0N,19,19^FDResp.: ' + t(r.responsable || '-', 30) + '^FS\n' +
     '^XZ';
